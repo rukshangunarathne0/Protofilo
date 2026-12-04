@@ -6,7 +6,7 @@
 }
 .public-snowfall {
   position: fixed;
-  z-index: 40;
+  z-index: 45;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
@@ -18,11 +18,15 @@
   width: var(--snow-size);
   height: var(--snow-size);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 18%, white);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--gold-soft) 32%, transparent);
+  background: #fff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, .42);
   opacity: 0;
   animation: public-snowfall var(--snow-duration) linear var(--snow-delay) infinite;
   will-change: transform, opacity;
+}
+.light .public-snowflake {
+  background: #897550;
+  box-shadow: 0 0 7px rgba(137, 117, 80, .28);
 }
 @keyframes public-snowfall {
   0% { opacity: 0; transform: translate3d(0, -5vh, 0) rotate(0deg); }

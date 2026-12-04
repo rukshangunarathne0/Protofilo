@@ -2470,16 +2470,22 @@ function dedupeVariantProducts(products) {
   return [...grouped.values()];
 }
 const PUBLIC_SNOWFLAKES = [
-  { left: 5, duration: 14, delay: -2.6, drift: -16, midDrift: -6, size: 3, opacity: .42 },
-  { left: 14, duration: 18, delay: -9.4, drift: 22, midDrift: 8, size: 2, opacity: .34 },
-  { left: 24, duration: 16, delay: -5.1, drift: -11, midDrift: -4, size: 4, opacity: .28 },
-  { left: 35, duration: 20, delay: -13.8, drift: 17, midDrift: 7, size: 3, opacity: .38 },
-  { left: 46, duration: 15, delay: -7.2, drift: -20, midDrift: -8, size: 2, opacity: .31 },
-  { left: 57, duration: 19, delay: -1.5, drift: 13, midDrift: 5, size: 3, opacity: .4 },
-  { left: 68, duration: 17, delay: -11.6, drift: -15, midDrift: -6, size: 4, opacity: .27 },
-  { left: 79, duration: 21, delay: -4.3, drift: 19, midDrift: 8, size: 2, opacity: .36 },
-  { left: 90, duration: 15, delay: -8.7, drift: -12, midDrift: -4, size: 3, opacity: .33 },
-  { left: 97, duration: 18, delay: -15.2, drift: 9, midDrift: 3, size: 2, opacity: .3 },
+  { left: 4, duration: 12, delay: -2, drift: -14, midDrift: -5, size: 3, opacity: .58 },
+  { left: 10, duration: 16, delay: -8.2, drift: 15, midDrift: 6, size: 2, opacity: .48 },
+  { left: 17, duration: 14, delay: -5.3, drift: -12, midDrift: -4, size: 4, opacity: .55 },
+  { left: 23, duration: 18, delay: -12.1, drift: 21, midDrift: 7, size: 3, opacity: .62 },
+  { left: 29, duration: 13, delay: -5.9, drift: -17, midDrift: -6, size: 2, opacity: .47 },
+  { left: 35, duration: 17, delay: -10.3, drift: 13, midDrift: 5, size: 4, opacity: .53 },
+  { left: 41, duration: 15, delay: -4.5, drift: -21, midDrift: -8, size: 3, opacity: .6 },
+  { left: 47, duration: 19, delay: -13.7, drift: 17, midDrift: 6, size: 2, opacity: .5 },
+  { left: 53, duration: 12, delay: -4.3, drift: -11, midDrift: -5, size: 3, opacity: .58 },
+  { left: 59, duration: 16, delay: -11.2, drift: 19, midDrift: 7, size: 4, opacity: .55 },
+  { left: 65, duration: 14, delay: -7, drift: -15, midDrift: -6, size: 2, opacity: .5 },
+  { left: 71, duration: 18, delay: -6.5, drift: 12, midDrift: 4, size: 3, opacity: .62 },
+  { left: 77, duration: 13, delay: -2.8, drift: -20, midDrift: -7, size: 4, opacity: .5 },
+  { left: 83, duration: 17, delay: -12.1, drift: 14, midDrift: 5, size: 2, opacity: .55 },
+  { left: 89, duration: 15, delay: -8.8, drift: -13, midDrift: -5, size: 3, opacity: .6 },
+  { left: 95, duration: 19, delay: -10.4, drift: 17, midDrift: 6, size: 2, opacity: .48 },
 ];
 function PublicSnowfall() {
   return <div className="public-snowfall" aria-hidden="true">
