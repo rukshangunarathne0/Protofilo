@@ -2469,6 +2469,32 @@ function dedupeVariantProducts(products) {
   });
   return [...grouped.values()];
 }
+const PUBLIC_SNOWFLAKES = [
+  { left: 5, duration: 14, delay: -2.6, drift: -16, midDrift: -6, size: 3, opacity: .42 },
+  { left: 14, duration: 18, delay: -9.4, drift: 22, midDrift: 8, size: 2, opacity: .34 },
+  { left: 24, duration: 16, delay: -5.1, drift: -11, midDrift: -4, size: 4, opacity: .28 },
+  { left: 35, duration: 20, delay: -13.8, drift: 17, midDrift: 7, size: 3, opacity: .38 },
+  { left: 46, duration: 15, delay: -7.2, drift: -20, midDrift: -8, size: 2, opacity: .31 },
+  { left: 57, duration: 19, delay: -1.5, drift: 13, midDrift: 5, size: 3, opacity: .4 },
+  { left: 68, duration: 17, delay: -11.6, drift: -15, midDrift: -6, size: 4, opacity: .27 },
+  { left: 79, duration: 21, delay: -4.3, drift: 19, midDrift: 8, size: 2, opacity: .36 },
+  { left: 90, duration: 15, delay: -8.7, drift: -12, midDrift: -4, size: 3, opacity: .33 },
+  { left: 97, duration: 18, delay: -15.2, drift: 9, midDrift: 3, size: 2, opacity: .3 },
+];
+function PublicSnowfall() {
+  return <div className="public-snowfall" aria-hidden="true">
+    {PUBLIC_SNOWFLAKES.map((flake, index) => <span className="public-snowflake" key={index} style={{
+      "--snow-left": `${flake.left}%`,
+      "--snow-duration": `${flake.duration}s`,
+      "--snow-delay": `${flake.delay}s`,
+      "--snow-drift": `${flake.drift}px`,
+      "--snow-mid-drift": `${flake.midDrift}px`,
+      "--snow-size": `${flake.size}px`,
+      "--snow-opacity": flake.opacity,
+    }} />)}
+  </div>;
+}
+
 function PublicProductCard({ product: a, saved: n, onSave: i, onOrder: c, compact: o = false }) {
   const price = a.price == null ? null : Number(a.price);
   const productType = a.productType || (a.category === "Wall Watches" ? "Wall clocks" : a.category === "Table Watches" ? "Table clocks" : "Watches");
@@ -2771,6 +2797,7 @@ function PublicCatalog({
   const renderCards = (items, compact = false) => <div className="public-product-grid">{items.map(product => <PublicProductCard key={product.sku} product={product} saved={favoriteSkus.has(product.sku)} onSave={toggleFavorite} onOrder={recordOrder} compact={compact} />)}</div>;
 
   return <div className="public-site store-app">
+    <PublicSnowfall />
     <header className="store-header public-header">
       <div className="store-header-inner public-header-inner">
         <a className="public-brand" href="/" aria-label="R.S.D. Premium Watches home">

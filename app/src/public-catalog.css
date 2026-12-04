@@ -4,6 +4,36 @@
   background: var(--surface);
   color: var(--ink);
 }
+.public-snowfall {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.public-snowflake {
+  position: absolute;
+  top: -8px;
+  left: var(--snow-left);
+  width: var(--snow-size);
+  height: var(--snow-size);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 18%, white);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--gold-soft) 32%, transparent);
+  opacity: 0;
+  animation: public-snowfall var(--snow-duration) linear var(--snow-delay) infinite;
+  will-change: transform, opacity;
+}
+@keyframes public-snowfall {
+  0% { opacity: 0; transform: translate3d(0, -5vh, 0) rotate(0deg); }
+  12% { opacity: var(--snow-opacity); }
+  50% { transform: translate3d(var(--snow-mid-drift), 50vh, 0) rotate(180deg); }
+  88% { opacity: var(--snow-opacity); }
+  100% { opacity: 0; transform: translate3d(var(--snow-drift), 108vh, 0) rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-snowfall { display: none; }
+}
 .public-header {
   position: sticky;
   top: 0;
