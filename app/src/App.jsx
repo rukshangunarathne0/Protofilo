@@ -28,6 +28,7 @@ import {
 import { productImageSrc, productImageSrcSet, productPhoto, registerProductPhotos, isUsablePhoto } from "./assets/products.js";
 import publicPriceData from "./data/products.json";
 import { ACCEPT_ATTRIBUTE, checkPhotoFile, formatBytes, optimisePhoto, publishProductPhoto } from "./lib/photos.js";
+import MyWaterConcept from "./MyWaterConcept.jsx";
 
 const cn = (...inputs) => twMerge(clsx(inputs));
 
@@ -3118,6 +3119,8 @@ function AdminAccountView() {
             }}><Icon name="alert" className="h-[14px] w-[14px]" />Reset cloud ledger to sample data</SecondaryBtn></PanelCard></FadeIn><FadeIn delay={.18}><PanelCard title="Session" sub="Security and database connection"><div className="flex flex-col gap-4">{[["Account", currentUser?.email || "admin@rsd.com"], ["Database", syncStatus === "live" ? "Supabase Postgres · Live" : syncStatus === "connecting" ? "Connecting to Supabase…" : "Offline cache"], ["Sign-in mode", "Server session + Supabase sync"]].map(([h, f]) => <div className="flex items-baseline justify-between gap-4 border-b border-line-soft pb-3 last:border-0" key={h}><span className="legend text-ink-3">{h}</span><span className="text-[12.5px] text-ink">{f}</span></div>)}</div><SecondaryBtn className="mt-6 w-full justify-center" onClick={n}>Sign out</SecondaryBtn></PanelCard></FadeIn></div></div></div>;
 }
 function RsdPremiumWatchesApp() {
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "/";
+  if (pathname.startsWith("/mywater-redesign")) return <MyWaterConcept />;
   return <AuthProvider><StoreProvider><ToastProvider><AppRouterShell /></ToastProvider></StoreProvider></AuthProvider>;
 }
 function AdminLoadingScreen() {

@@ -116,6 +116,10 @@
       <div class="name">R.S.D.</div>
       <div class="line"><span></span></div>
     </div>
+    <script>
+      // The independent My Water concept does not use the R.S.D. splash screen.
+      if (location.pathname.startsWith("/mywater-redesign")) document.getElementById("boot")?.remove();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
