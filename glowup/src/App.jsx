@@ -13,6 +13,7 @@ import FaceScanView from './components/FaceScanView';
 import RoutineAlertsView from './components/RoutineAlertsView';
 import GlowUpGuidesView from './components/GlowUpGuidesView';
 import WorkoutFuelView from './components/WorkoutFuelView';
+import ScanPhotoModal from './components/ScanPhotoModal';
 import {
   DEFAULT_ROUTINES,
   INITIAL_SCANS,
@@ -96,6 +97,20 @@ export default function App() {
   const [plancheLadder, setPlancheLadder] = useState(() => saved?.plancheLadder || PLANCHE_LADDER);
   const [dailyMap, setDailyMap] = useState(() => saved?.dailyMap || { [dateStr]: DEFAULT_DAILY });
   const [banner, setBanner] = useState(null);
+  const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [pendingScanRequest, setPendingScanRequest] = useState(null);
+
+  const handleModalSelectFile = (file, label) => {
+    setScanModalOpen(false);
+    setPendingScanRequest({ id: Date.now(), file, label });
+    setTab('scan');
+  };
+
+  const handleModalLiveCamera = (label) => {
+    setScanModalOpen(false);
+    setPendingScanRequest({ id: Date.now(), mode: 'liveCamera', label });
+    setTab('scan');
+  };
 
   const applyRoutineForScan = (scan, silent = false) => {
     const generated = generateRoutineForScan(scan, routines);
@@ -321,7 +336,7 @@ export default function App() {
             </div>
           </div>
           <button
-            onClick={() => setTab('scan')}
+            onClick={() => setScanModalOpen(true)}
             className="px-3 py-1.5 rounded-lg bg-[#D6B26E] text-[#090C11] text-[11px] font-bold cursor-pointer"
           >
             Scan Face
@@ -353,6 +368,7 @@ export default function App() {
               setFuel={setFuel}
               diary={todayData.diary}
               setDiary={setDiary}
+              onOpenScanModal={() => setScanModalOpen(true)}
               onNavigate={setTab}
             />
           )}
@@ -361,6 +377,9 @@ export default function App() {
             <FaceScanView
               scans={scans}
               routinePlanMeta={routinePlanMeta}
+              pendingScanRequest={pendingScanRequest}
+              onConsumePendingScan={() => setPendingScanRequest(null)}
+              onOpenScanModal={() => setScanModalOpen(true)}
               onAddScan={(s) => {
                 setScans((prev) => [...prev, s]);
                 applyRoutineForScan(s);
@@ -377,7 +396,7 @@ export default function App() {
               setRoutines={setRoutines}
               routinePlanMeta={routinePlanMeta}
               onResetDefaultRoutine={resetDefaultRoutine}
-              onGoToScan={() => setTab('scan')}
+              onOpenScanModal={() => setScanModalOpen(true)}
               completedIds={todayData.completedRoutineIds}
               onToggleComplete={toggleRoutineComplete}
               onTriggerBanner={showToast}
@@ -406,6 +425,14 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Global Take Photo / Choose Photo Modal */}
+      <ScanPhotoModal
+        open={scanModalOpen}
+        onClose={() => setScanModalOpen(false)}
+        onSelectFile={handleModalSelectFile}
+        onStartLiveCamera={handleModalLiveCamera}
+      />
 
       {/* Mobile Bottom Tab Bar (Redmi 14C friendly) */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#090C12]/95 backdrop-blur-lg border-t border-white/[0.08] px-2 py-2 flex items-center justify-around">

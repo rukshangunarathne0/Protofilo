@@ -13,6 +13,7 @@ import {
   ScanFace,
   RotateCcw,
   Wand2,
+  Camera,
 } from 'lucide-react';
 import { DAYS_OF_WEEK } from '../data/rukshanProfile';
 import {
@@ -29,7 +30,7 @@ export default function RoutineAlertsView({
   setRoutines,
   routinePlanMeta,
   onResetDefaultRoutine,
-  onGoToScan,
+  onOpenScanModal,
   completedIds,
   onToggleComplete,
   onTriggerBanner,
@@ -207,10 +208,10 @@ export default function RoutineAlertsView({
               </button>
             )}
             <button
-              onClick={onGoToScan}
+              onClick={onOpenScanModal}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2EE6A6]/15 hover:bg-[#2EE6A6]/25 border border-[#2EE6A6]/35 text-xs font-bold text-[#2EE6A6] cursor-pointer"
             >
-              <ScanFace className="w-3.5 h-3.5" /> Scan Face to Rebuild
+              <Camera className="w-3.5 h-3.5" /> Take / Choose Photo to Rebuild
             </button>
             {routinePlanMeta && (
               <button
@@ -399,6 +400,17 @@ export default function RoutineAlertsView({
                           <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#2EE6A6]/[0.07] border border-[#2EE6A6]/20 text-[11px] text-[#B8F5DF]">
                             <Wand2 className="w-3 h-3 shrink-0 text-[#2EE6A6]" />
                             <span>{item.whyForThisFace}</span>
+                          </div>
+                        )}
+                        {(item.id === 'scan-sun-reset' || /re-scan/i.test(item.title)) && (
+                          <div className="mt-2">
+                            <button
+                              onClick={onOpenScanModal}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D6B26E] hover:bg-[#E2C285] text-[#090C11] text-[11px] font-bold cursor-pointer transition"
+                            >
+                              <ScanFace className="w-3.5 h-3.5" />
+                              Take or Choose Weekly Scan Photo Now
+                            </button>
                           </div>
                         )}
                       </div>

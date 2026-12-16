@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
-  Upload,
+  Image as ImageIcon,
+  Focus,
   ScanFace,
   Sparkles,
   TrendingUp,
@@ -22,9 +23,17 @@ import { METRIC_KEYS, RUKSHAN_PROFILE } from '../data/rukshanProfile';
 import { analyzeFaceImage, ensureFaceModels } from '../utils/faceAnalyzer';
 import { generateRoutineForScan } from '../utils/routineGenerator';
 
+function isMobileBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
 export default function FaceScanView({
   scans,
   routinePlanMeta,
+  pendingScanRequest,
+  onConsumePendingScan,
+  onOpenScanModal,
   onAddScan,
   onApplyRoutineForScan,
   onGoToRoutine,
@@ -35,6 +44,7 @@ export default function FaceScanView({
   const [showPotential, setShowPotential] = useState(true);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [scanningPreviewUrl, setScanningPreviewUrl] = useState(null);
   const [modelStatus, setModelStatus] = useState('idle'); // idle | loading | ready | error
   const [scanError, setScanError] = useState('');
   const [liveOverlay, setLiveOverlay] = useState(null);
@@ -42,7 +52,9 @@ export default function FaceScanView({
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+  const nativeCameraInputRef = useRef(null);
+  const mobile = isMobileBrowser();
 
   useEffect(() => {
     // Pre-warm the 550KB local neural landmark models quietly
@@ -106,16 +118,17 @@ export default function FaceScanView({
     }
   };
 
-  const runAnalysis = async (sourceEl) => {
+  const runAnalysis = async (sourceEl, customLabelOverride = '') => {
     setScanning(true);
     setScanError('');
     try {
       const result = await analyzeFaceImage(sourceEl);
       const today = new Date().toISOString().slice(0, 10);
+      const finalLabel = (customLabelOverride || scanLabel).trim() || `Biometric Scan (${today})`;
       const newScan = {
         id: `scan-${Date.now()}`,
         date: today,
-        label: scanLabel.trim() || `Biometric Scan (${today})`,
+        label: finalLabel,
         isSeeded: false,
         overall: result.overall,
         potential: result.potential,
@@ -136,8 +149,39 @@ export default function FaceScanView({
       setScanError(err?.message || 'Could not analyze photo. Try a well-lit front selfie.');
     } finally {
       setScanning(false);
+      setScanningPreviewUrl(null);
     }
   };
+
+  const processSelectedFile = (file, customLabelOverride = '') => {
+    if (!file) return;
+    setScanError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      setScanningPreviewUrl(typeof dataUrl === 'string' ? dataUrl : null);
+      const img = new Image();
+      img.onload = () => runAnalysis(img, customLabelOverride);
+      img.onerror = () => {
+        setScanningPreviewUrl(null);
+        setScanError('Unsupported image file. Please select a JPG or PNG selfie.');
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  useEffect(() => {
+    if (!pendingScanRequest) return;
+    const req = pendingScanRequest;
+    onConsumePendingScan?.();
+    if (req.label) setScanLabel(req.label);
+    if (req.file) {
+      processSelectedFile(req.file, req.label || '');
+    } else if (req.mode === 'liveCamera') {
+      startCamera();
+    }
+  }, [pendingScanRequest]);
 
   const handleCaptureCamera = async () => {
     if (!videoRef.current) return;
@@ -150,6 +194,7 @@ export default function FaceScanView({
     ctx.translate(c.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, c.width, c.height);
+    setScanningPreviewUrl(c.toDataURL('image/jpeg', 0.8));
     stopCamera();
     await runAnalysis(c);
   };
@@ -157,16 +202,20 @@ export default function FaceScanView({
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setScanError('');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => runAnalysis(img);
-      img.onerror = () => setScanError('Unsupported image file. Please select a JPG or PNG selfie.');
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+    processSelectedFile(file);
     e.target.value = '';
+  };
+
+  const handleTakePhotoClick = () => {
+    if (cameraOpen) {
+      stopCamera();
+      return;
+    }
+    if (mobile) {
+      nativeCameraInputRef.current?.click();
+    } else {
+      startCamera();
+    }
   };
 
   // Days until next weekly check-in (7 days from latest scan)
@@ -198,25 +247,43 @@ export default function FaceScanView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={cameraOpen ? stopCamera : startCamera}
+              onClick={handleTakePhotoClick}
               disabled={scanning}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6B26E] hover:bg-[#E2C285] text-[#090C11] font-bold text-sm transition cursor-pointer disabled:opacity-50"
             >
               <Camera className="w-4 h-4" />
-              {cameraOpen ? 'Close Camera' : 'Live Camera Scan'}
+              {cameraOpen ? 'Close Camera' : 'Take Photo Now'}
             </button>
             <button
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => galleryInputRef.current?.click()}
               disabled={scanning}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition cursor-pointer disabled:opacity-50"
             >
-              <Upload className="w-4 h-4" />
-              Upload Selfie
+              <ImageIcon className="w-4 h-4" />
+              Choose Photo
             </button>
+            {mobile && (
+              <button
+                onClick={cameraOpen ? stopCamera : startCamera}
+                disabled={scanning}
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-slate-200 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
+              >
+                <Focus className="w-3.5 h-3.5 text-[#2EE6A6]" />
+                Live Guide
+              </button>
+            )}
             <input
-              ref={fileInputRef}
+              ref={nativeCameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="user"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+            <input
+              ref={galleryInputRef}
               type="file"
               accept="image/*"
               onChange={handleFileUpload}
@@ -288,20 +355,47 @@ export default function FaceScanView({
 
         {/* Scanning Animation */}
         {scanning && (
-          <div className="mt-4 relative overflow-hidden rounded-xl bg-[#0B0F17] border border-[#2EE6A6]/40 p-6 text-center">
+          <div className="mt-4 relative overflow-hidden rounded-xl bg-[#0B0F17] border border-[#2EE6A6]/40 p-5 text-center">
             <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#2EE6A6] to-transparent animate-scan-sweep" />
-            <RefreshCw className="w-7 h-7 text-[#2EE6A6] animate-spin mx-auto" />
-            <p className="text-sm font-semibold text-white mt-2">
-              Mapping 68 Facial Landmarks, Eye Rest, Skin Matte &amp; Symmetry...
+            {scanningPreviewUrl ? (
+              <div className="relative w-32 h-32 mx-auto rounded-2xl overflow-hidden border-2 border-[#2EE6A6]/60 mb-3">
+                <img
+                  src={scanningPreviewUrl}
+                  alt="Scanning face"
+                  className="w-full h-full object-cover opacity-85"
+                />
+                <div className="absolute inset-x-0 top-0 h-1 bg-[#2EE6A6] shadow-[0_0_12px_#2EE6A6] animate-scan-sweep" />
+              </div>
+            ) : (
+              <RefreshCw className="w-7 h-7 text-[#2EE6A6] animate-spin mx-auto" />
+            )}
+            <p className="text-sm font-semibold text-white mt-1">
+              Scanning 68 Facial Landmarks &amp; Building Your Custom Routine...
             </p>
             <p className="text-xs text-slate-400 mt-1">Running 100% locally in your browser</p>
           </div>
         )}
 
         {scanError && (
-          <div className="mt-3 flex items-start gap-2 rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-200">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-            <span>{scanError}</span>
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-200">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <span>{scanError}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={handleTakePhotoClick}
+                className="px-2.5 py-1 rounded-lg bg-[#D6B26E] text-[#090C11] font-bold text-[11px] cursor-pointer"
+              >
+                Take Photo
+              </button>
+              <button
+                onClick={() => galleryInputRef.current?.click()}
+                className="px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold text-[11px] cursor-pointer"
+              >
+                Choose Photo
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -470,19 +564,29 @@ export default function FaceScanView({
 
             {/* Mesh Overlay OR Achievable Potential Target Card */}
             <div className="glass-card rounded-2xl p-4">
-              <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center justify-between mb-2.5 gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#D6B26E] flex items-center gap-1.5">
                   <Eye className="w-3.5 h-3.5" />
                   {liveOverlay ? 'Your 68-Point Biometric Scan' : 'Your Realistic Potential Target'}
                 </span>
-                {liveOverlay && (
-                  <button
-                    onClick={() => setLiveOverlay(null)}
-                    className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    Show Potential Preview
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {onOpenScanModal && (
+                    <button
+                      onClick={onOpenScanModal}
+                      className="text-[11px] font-semibold text-[#2EE6A6] hover:underline cursor-pointer"
+                    >
+                      New Photo
+                    </button>
+                  )}
+                  {liveOverlay && (
+                    <button
+                      onClick={() => setLiveOverlay(null)}
+                      className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      Potential View
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="relative rounded-xl overflow-hidden border border-white/10 bg-black aspect-[4/3]">
                 <img

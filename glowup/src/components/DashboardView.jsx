@@ -31,6 +31,7 @@ export default function DashboardView({
   setFuel,
   diary,
   setDiary,
+  onOpenScanModal,
   onNavigate,
 }) {
   const latestScan = scans[scans.length - 1];
@@ -155,10 +156,10 @@ export default function DashboardView({
 
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button
-              onClick={() => onNavigate('scan')}
+              onClick={onOpenScanModal}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6B26E] hover:bg-[#E2C285] text-[#090C11] font-bold text-xs sm:text-sm cursor-pointer transition"
             >
-              <ScanFace className="w-4 h-4" /> Scan Face &amp; Spider Graph
+              <ScanFace className="w-4 h-4" /> Take / Choose Face Photo
             </button>
             <button
               onClick={() => onNavigate('workout')}
