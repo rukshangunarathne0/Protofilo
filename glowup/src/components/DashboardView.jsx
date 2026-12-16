@@ -25,6 +25,7 @@ const DIARY_CHECKS = [
 export default function DashboardView({
   scans,
   routines,
+  routinePlanMeta,
   completedIds,
   fuel,
   setFuel,
@@ -107,6 +108,24 @@ export default function DashboardView({
                 </div>
               </div>
             </div>
+
+            {/* Active Face-Scan Routine Priority Chips */}
+            {routinePlanMeta?.topPriorities?.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mr-1">
+                  Routine Targeting:
+                </span>
+                {routinePlanMeta.topPriorities.map((p) => (
+                  <button
+                    key={p.key}
+                    onClick={() => onNavigate('routine')}
+                    className="px-2.5 py-0.5 rounded-full bg-[#D6B26E]/15 border border-[#D6B26E]/35 text-[11px] font-semibold text-[#F5DFAF] hover:bg-[#D6B26E]/25 cursor-pointer transition"
+                  >
+                    #{p.rank} {p.label} ({p.score.toFixed(1)})
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Next Timed Reminder Strip */}
             {nextRoutine && (

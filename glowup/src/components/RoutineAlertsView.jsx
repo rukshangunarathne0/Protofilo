@@ -10,6 +10,9 @@ import {
   Sparkles,
   Trash2,
   Volume2,
+  ScanFace,
+  RotateCcw,
+  Wand2,
 } from 'lucide-react';
 import { DAYS_OF_WEEK } from '../data/rukshanProfile';
 import {
@@ -24,12 +27,16 @@ const PERIOD_ORDER = ['AM', 'Day', 'PM', 'Weekly'];
 export default function RoutineAlertsView({
   routines,
   setRoutines,
+  routinePlanMeta,
+  onResetDefaultRoutine,
+  onGoToScan,
   completedIds,
   onToggleComplete,
   onTriggerBanner,
 }) {
   const todayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()];
   const [selectedDay, setSelectedDay] = useState(todayShort);
+  const [onlyPriority, setOnlyPriority] = useState(false);
   const [perm, setPerm] = useState(getNotificationPermission());
   const [showAdd, setShowAdd] = useState(false);
   const [newTask, setNewTask] = useState({
@@ -40,12 +47,16 @@ export default function RoutineAlertsView({
     category: 'Custom',
   });
 
-  const dayRoutines = routines
+  const dayRoutinesAll = routines
     .filter((r) => r.days.includes(selectedDay))
     .sort((a, b) => a.time.localeCompare(b.time));
 
-  const doneCount = dayRoutines.filter((r) => completedIds.includes(r.id)).length;
-  const pct = dayRoutines.length ? Math.round((doneCount / dayRoutines.length) * 100) : 0;
+  const dayRoutines = onlyPriority
+    ? dayRoutinesAll.filter((r) => r.priority === 'critical' || r.priority === 'focus')
+    : dayRoutinesAll;
+
+  const doneCount = dayRoutinesAll.filter((r) => completedIds.includes(r.id)).length;
+  const pct = dayRoutinesAll.length ? Math.round((doneCount / dayRoutinesAll.length) * 100) : 0;
 
   const handleEnableNotif = async () => {
     const res = await requestNotificationAccess();
@@ -141,6 +152,79 @@ export default function RoutineAlertsView({
         </div>
       </div>
 
+      {/* Face-Scan Personalized Plan Banner */}
+      <div className="glass-card rounded-2xl p-4 border border-[#2EE6A6]/30 bg-gradient-to-r from-[#0C151B] via-[#0D111A] to-[#17130C]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#2EE6A6] font-bold">
+                <Wand2 className="w-3.5 h-3.5" />
+                {routinePlanMeta ? 'Face-Scan Adaptive Routine Active' : 'Standard Baseline Routine'}
+              </span>
+              {routinePlanMeta && (
+                <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] font-mono-num text-slate-300">
+                  Built from: {routinePlanMeta.scanLabel} ({routinePlanMeta.scanOverall?.toFixed?.(1) ?? '—'}/10)
+                </span>
+              )}
+            </div>
+
+            {routinePlanMeta ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {routinePlanMeta.topPriorities.map((p) => (
+                  <span
+                    key={p.key}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                      p.rank <= 2
+                        ? 'bg-[#D6B26E]/15 border-[#D6B26E]/40 text-[#F5DFAF]'
+                        : 'bg-sky-500/15 border-sky-400/30 text-sky-200'
+                    }`}
+                  >
+                    <span>#{p.rank} {p.label}</span>
+                    <span className="font-mono-num opacity-85">
+                      {p.score.toFixed(1)} → {p.target.toFixed(1)}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 mt-1">
+                Scan your face in the Face Scan tab to automatically customize every AM, midday &amp; PM step for your exact features.
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {routinePlanMeta && (
+              <button
+                onClick={() => setOnlyPriority((v) => !v)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  onlyPriority
+                    ? 'bg-[#D6B26E] text-[#090C11] border-[#D6B26E]'
+                    : 'bg-white/[0.05] text-slate-200 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                {onlyPriority ? 'Showing Priority Fixes Only' : 'Filter: Priority Fixes'}
+              </button>
+            )}
+            <button
+              onClick={onGoToScan}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2EE6A6]/15 hover:bg-[#2EE6A6]/25 border border-[#2EE6A6]/35 text-xs font-bold text-[#2EE6A6] cursor-pointer"
+            >
+              <ScanFace className="w-3.5 h-3.5" /> Scan Face to Rebuild
+            </button>
+            {routinePlanMeta && (
+              <button
+                onClick={onResetDefaultRoutine}
+                title="Restore baseline schedule"
+                className="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-xs text-slate-400 hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* 7-Day Tabs + Progress Bar */}
       <div className="glass-card rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -232,7 +316,7 @@ export default function RoutineAlertsView({
         <div className="mt-4">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="text-slate-300 font-medium">
-              {selectedDay} Execution ({doneCount}/{dayRoutines.length} steps)
+              {selectedDay} Execution ({doneCount}/{dayRoutinesAll.length} steps)
             </span>
             <span className="font-mono-num font-bold text-[#2EE6A6]">{pct}%</span>
           </div>
@@ -296,11 +380,27 @@ export default function RoutineAlertsView({
                           >
                             {item.title}
                           </span>
+                          {item.priority === 'critical' && (
+                            <span className="px-2 py-0.5 rounded-md bg-[#D6B26E]/20 border border-[#D6B26E]/40 text-[10px] font-bold uppercase tracking-wider text-[#F5DFAF]">
+                              Priority Fix
+                            </span>
+                          )}
+                          {item.priority === 'focus' && (
+                            <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold uppercase tracking-wider text-sky-200">
+                              Scan Focus
+                            </span>
+                          )}
                           <span className="px-2 py-0.5 rounded-md bg-white/[0.06] text-[10px] font-semibold text-[#D6B26E]">
                             {item.category}
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 mt-1 leading-relaxed">{item.detail}</p>
+                        {item.whyForThisFace && (
+                          <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#2EE6A6]/[0.07] border border-[#2EE6A6]/20 text-[11px] text-[#B8F5DF]">
+                            <Wand2 className="w-3 h-3 shrink-0 text-[#2EE6A6]" />
+                            <span>{item.whyForThisFace}</span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Time Picker + Bell Toggle */}

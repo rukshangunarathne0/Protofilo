@@ -21,6 +21,7 @@ import {
   RUKSHAN_PROFILE,
 } from './data/rukshanProfile';
 import { fireRoutineNotification } from './utils/notifications';
+import { generateRoutineForScan } from './utils/routineGenerator';
 
 const STORAGE_KEY = 'apex_rukshan_os_v1';
 
@@ -70,11 +71,54 @@ export default function App() {
 
   const [tab, setTab] = useState('dashboard');
   const [scans, setScans] = useState(() => saved?.scans || INITIAL_SCANS);
-  const [routines, setRoutines] = useState(() => saved?.routines || DEFAULT_ROUTINES);
+
+  const initialRoutineBundle = useRef(null);
+  if (!initialRoutineBundle.current) {
+    const latestInitial = (saved?.scans || INITIAL_SCANS).slice(-1)[0];
+    if (saved && saved.routinePlanMeta !== undefined && Array.isArray(saved.routines)) {
+      initialRoutineBundle.current = {
+        routines: saved.routines,
+        planMeta: saved.routinePlanMeta,
+      };
+    } else if (latestInitial) {
+      // First load OR automatic upgrade from pre-adaptive v1 storage (keeps custom-* tasks)
+      initialRoutineBundle.current = generateRoutineForScan(latestInitial, saved?.routines || []);
+    } else {
+      initialRoutineBundle.current = { routines: DEFAULT_ROUTINES, planMeta: null };
+    }
+  }
+
+  const [routinePlanMeta, setRoutinePlanMeta] = useState(
+    () => initialRoutineBundle.current.planMeta
+  );
+  const [routines, setRoutines] = useState(() => initialRoutineBundle.current.routines);
   const [sessions, setSessions] = useState(() => saved?.sessions || INITIAL_WORKOUT_SESSIONS);
   const [plancheLadder, setPlancheLadder] = useState(() => saved?.plancheLadder || PLANCHE_LADDER);
   const [dailyMap, setDailyMap] = useState(() => saved?.dailyMap || { [dateStr]: DEFAULT_DAILY });
   const [banner, setBanner] = useState(null);
+
+  const applyRoutineForScan = (scan, silent = false) => {
+    const generated = generateRoutineForScan(scan, routines);
+    setRoutines(generated.routines);
+    setRoutinePlanMeta(generated.planMeta);
+    if (!silent) {
+      const focusNames = generated.planMeta.topPriorities
+        .slice(0, 2)
+        .map((p) => `${p.label} (${p.score.toFixed(1)})`)
+        .join(' & ');
+      setBanner(
+        `✨ Routine rebuilt for this face! Top priority fixes: ${focusNames}. Open the Routine tab to check off today’s plan or export phone alarms.`
+      );
+    }
+    return generated;
+  };
+
+  const resetDefaultRoutine = () => {
+    const customOnly = routines.filter((r) => r.id?.startsWith('custom-'));
+    setRoutines([...DEFAULT_ROUTINES, ...customOnly]);
+    setRoutinePlanMeta(null);
+    setBanner('Restored standard baseline 7-day routine (your custom tasks were kept).');
+  };
 
   const firedAlertsRef = useRef(new Set());
 
@@ -117,12 +161,12 @@ export default function App() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ scans, routines, sessions, plancheLadder, dailyMap })
+        JSON.stringify({ scans, routines, routinePlanMeta, sessions, plancheLadder, dailyMap })
       );
     } catch {
       // Handle quota edge-case if many high-res scans accumulate
     }
-  }, [scans, routines, sessions, plancheLadder, dailyMap]);
+  }, [scans, routines, routinePlanMeta, sessions, plancheLadder, dailyMap]);
 
   // Live minute-accurate notification scheduler while app is open
   useEffect(() => {
@@ -186,7 +230,7 @@ export default function App() {
 
   const handleExportBackup = () => {
     const blob = new Blob(
-      [JSON.stringify({ scans, routines, sessions, plancheLadder, dailyMap }, null, 2)],
+      [JSON.stringify({ scans, routines, routinePlanMeta, sessions, plancheLadder, dailyMap }, null, 2)],
       { type: 'application/json' }
     );
     const url = URL.createObjectURL(blob);
@@ -207,6 +251,7 @@ export default function App() {
     }
     if (Array.isArray(data.scans)) setScans(data.scans);
     if (Array.isArray(data.routines)) setRoutines(data.routines);
+    if (data.routinePlanMeta !== undefined) setRoutinePlanMeta(data.routinePlanMeta);
     if (Array.isArray(data.sessions)) setSessions(data.sessions);
     if (Array.isArray(data.plancheLadder)) setPlancheLadder(data.plancheLadder);
     if (data.dailyMap && typeof data.dailyMap === 'object') setDailyMap(data.dailyMap);
@@ -302,6 +347,7 @@ export default function App() {
             <DashboardView
               scans={scans}
               routines={routines}
+              routinePlanMeta={routinePlanMeta}
               completedIds={todayData.completedRoutineIds}
               fuel={todayData.fuel}
               setFuel={setFuel}
@@ -314,7 +360,13 @@ export default function App() {
           {tab === 'scan' && (
             <FaceScanView
               scans={scans}
-              onAddScan={(s) => setScans((prev) => [...prev, s])}
+              routinePlanMeta={routinePlanMeta}
+              onAddScan={(s) => {
+                setScans((prev) => [...prev, s]);
+                applyRoutineForScan(s);
+              }}
+              onApplyRoutineForScan={(s) => applyRoutineForScan(s)}
+              onGoToRoutine={() => setTab('routine')}
               onDeleteScan={(id) => setScans((prev) => prev.filter((s) => s.id !== id))}
             />
           )}
@@ -323,6 +375,9 @@ export default function App() {
             <RoutineAlertsView
               routines={routines}
               setRoutines={setRoutines}
+              routinePlanMeta={routinePlanMeta}
+              onResetDefaultRoutine={resetDefaultRoutine}
+              onGoToScan={() => setTab('scan')}
               completedIds={todayData.completedRoutineIds}
               onToggleComplete={toggleRoutineComplete}
               onTriggerBanner={showToast}

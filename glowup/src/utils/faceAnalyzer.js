@@ -467,6 +467,8 @@ export async function analyzeFaceImage(sourceEl) {
   thumbCanvas.height = Math.round(h * thumbRatio);
   thumbCanvas.getContext('2d').drawImage(overlayCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
 
+  const avgJawEdge = (jawLeftEdge.edgeStrength + jawRightEdge.edgeStrength) / 2;
+
   return {
     overall,
     potential,
@@ -480,6 +482,13 @@ export async function analyzeFaceImage(sourceEl) {
       jawToCheek: round1(jawRatio * 100),
       eyeSpacing: round1(eyeSpacingRatio),
       symmetryPct: Math.round(clamp(100 - avgSymErr * 320, 72, 98)),
+      oilLevel: oilPenalty > 0.45 ? 'high' : oilPenalty > 0.2 ? 'moderate' : 'matte',
+      noseGlare: noseGlarePenalty > 0.25 ? 'shiny' : 'clean',
+      textureLevel: texturePenalty > 0.6 ? 'uneven' : texturePenalty > 0.25 ? 'moderate' : 'smooth',
+      sideHairBulk: sideDarkRatio > 0.2 ? 'wide' : 'tapered',
+      curlClarity: curlDefinition < 0 ? 'low' : 'defined',
+      jawSharpness: avgJawEdge < 14 ? 'soft' : 'sharp',
+      lipHydration: hydrationBonus < 0 ? 'dry' : 'hydrated',
     },
   };
 }
