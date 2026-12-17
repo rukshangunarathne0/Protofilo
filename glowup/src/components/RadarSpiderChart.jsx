@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { METRIC_KEYS } from '../data/rukshanProfile';
+import { getT } from '../i18n/translations';
 
 export default function RadarSpiderChart({
   currentScores,
@@ -7,13 +8,15 @@ export default function RadarSpiderChart({
   potentialScores = null,
   showPotential = false,
   compact = false,
+  lang = 'en',
 }) {
   const [activeKey, setActiveKey] = useState(null);
+  const t = getT(lang);
 
-  const size = compact ? 250 : 340;
+  const size = compact ? 248 : 336;
   const cx = size / 2;
   const cy = size / 2;
-  const radius = compact ? 84 : 118;
+  const radius = compact ? 80 : 114;
   const count = METRIC_KEYS.length;
   const rings = [2, 4, 6, 8, 10];
 
@@ -33,6 +36,7 @@ export default function RadarSpiderChart({
     }).join(' ');
 
   const activeMetric = METRIC_KEYS.find((m) => m.key === activeKey);
+  const activeMeta = activeMetric ? t.metrics[activeMetric.key] : null;
   const currVal = activeMetric ? currentScores?.[activeMetric.key] : null;
   const prevVal = activeMetric && previousScores ? previousScores?.[activeMetric.key] : null;
   const potVal = activeMetric && potentialScores ? potentialScores?.[activeMetric.key] : null;
@@ -43,25 +47,11 @@ export default function RadarSpiderChart({
       <div className="relative w-full flex justify-center">
         <svg
           viewBox={`0 0 ${size} ${size}`}
-          className={`w-full ${compact ? 'max-w-[250px]' : 'max-w-[350px]'} h-auto select-none overflow-visible`}
+          className={`w-full ${compact ? 'max-w-[248px]' : 'max-w-[336px]'} h-auto select-none overflow-visible`}
           role="img"
-          aria-label="Face ratings spider radar chart comparing this week versus last week"
+          aria-label="Face ratings chart comparing current week versus previous week"
         >
-          <defs>
-            <radialGradient id="apexCurrentGrad" cx="50%" cy="50%" r="55%">
-              <stop offset="0%" stopColor="#2EE6A6" stopOpacity="0.34" />
-              <stop offset="100%" stopColor="#D6B26E" stopOpacity="0.16" />
-            </radialGradient>
-            <filter id="apexGlow" x="-25%" y="-25%" width="150%" height="150%">
-              <feGaussianBlur stdDeviation="2.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          {/* Concentric spider rings */}
+          {/* Matte concentric rings */}
           {rings.map((ringVal) => {
             const pts = METRIC_KEYS.map((_, idx) => {
               const p = getPoint(idx, ringVal);
@@ -72,13 +62,13 @@ export default function RadarSpiderChart({
                 key={ringVal}
                 points={pts}
                 fill="none"
-                stroke={ringVal === 10 ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.065)'}
-                strokeWidth={ringVal === 10 ? 1.1 : 0.8}
+                stroke={ringVal === 10 ? '#32323A' : '#23232A'}
+                strokeWidth={ringVal === 10 ? 1 : 0.75}
               />
             );
           })}
 
-          {/* Axis spokes + subtle numeric ticks */}
+          {/* Spokes */}
           {METRIC_KEYS.map((m, idx) => {
             const outer = getPoint(idx, 10);
             return (
@@ -88,8 +78,8 @@ export default function RadarSpiderChart({
                 y1={cy}
                 x2={outer.x}
                 y2={outer.y}
-                stroke={activeKey === m.key ? 'rgba(214,178,110,0.55)' : 'rgba(255,255,255,0.07)'}
-                strokeWidth={activeKey === m.key ? 1.3 : 0.8}
+                stroke={activeKey === m.key ? '#71717A' : '#23232A'}
+                strokeWidth={activeKey === m.key ? 1.2 : 0.75}
               />
             );
           })}
@@ -102,7 +92,7 @@ export default function RadarSpiderChart({
                   key={v}
                   x={p.x + 4}
                   y={p.y + 3}
-                  fill="rgba(148,163,184,0.45)"
+                  fill="#52525B"
                   fontSize="8.5"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -111,38 +101,38 @@ export default function RadarSpiderChart({
               );
             })}
 
-          {/* Optional Potential Outer Envelope */}
+          {/* Optional potential ring */}
           {showPotential && potentialScores && (
             <polygon
               points={toPolygonPoints(potentialScores)}
-              fill="rgba(214, 178, 110, 0.05)"
-              stroke="rgba(214, 178, 110, 0.65)"
-              strokeWidth="1.25"
+              fill="none"
+              stroke="#E5A95E"
+              strokeOpacity="0.6"
+              strokeWidth="1.15"
               strokeDasharray="4 4"
             />
           )}
 
-          {/* LAST WEEK LAYER — intentionally low-opacity muted color */}
+          {/* Previous week — muted low-opacity gray */}
           {previousScores && (
             <polygon
               points={toPolygonPoints(previousScores)}
-              fill="rgba(148, 163, 184, 0.14)"
-              stroke="rgba(148, 163, 184, 0.42)"
-              strokeWidth="1.4"
+              fill="rgba(161, 161, 170, 0.12)"
+              stroke="rgba(161, 161, 170, 0.45)"
+              strokeWidth="1.25"
               strokeDasharray="3 3"
             />
           )}
 
-          {/* THIS WEEK LAYER — vibrant biometric fill + crisp glow */}
+          {/* Current week — clean matte mint fill + crisp stroke (no neon blur) */}
           <polygon
             points={toPolygonPoints(currentScores)}
-            fill="url(#apexCurrentGrad)"
-            stroke="#2EE6A6"
-            strokeWidth="2.1"
-            filter="url(#apexGlow)"
+            fill="rgba(52, 211, 153, 0.16)"
+            stroke="#34D399"
+            strokeWidth="1.8"
           />
 
-          {/* Last week muted dots */}
+          {/* Previous dots */}
           {previousScores &&
             METRIC_KEYS.map((m, idx) => {
               const p = getPoint(idx, previousScores[m.key] ?? 5);
@@ -151,19 +141,20 @@ export default function RadarSpiderChart({
                   key={`prev-${m.key}`}
                   cx={p.x}
                   cy={p.y}
-                  r={compact ? 2.2 : 2.8}
-                  fill="rgba(148,163,184,0.55)"
+                  r={compact ? 2 : 2.5}
+                  fill="#71717A"
                 />
               );
             })}
 
-          {/* This week interactive nodes + axis labels */}
+          {/* Current interactive nodes & axis labels */}
           {METRIC_KEYS.map((m, idx) => {
             const val = currentScores?.[m.key] ?? 5;
             const p = getPoint(idx, val);
-            const lbl = getPoint(idx, compact ? 12.1 : 12.0);
+            const lbl = getPoint(idx, compact ? 12.2 : 12.1);
             const isAct = activeKey === m.key;
             const delta = previousScores ? +(val - (previousScores[m.key] ?? val)).toFixed(1) : null;
+            const shortText = t.metrics[m.key]?.short || m.short;
 
             return (
               <g
@@ -176,22 +167,21 @@ export default function RadarSpiderChart({
                 <circle
                   cx={p.x}
                   cy={p.y}
-                  r={isAct ? 6 : compact ? 3.5 : 4.2}
-                  fill={isAct ? '#D6B26E' : '#2EE6A6'}
-                  stroke="#07090D"
-                  strokeWidth="1.6"
+                  r={isAct ? 5.2 : compact ? 3 : 3.6}
+                  fill={isAct ? '#FAFAFA' : '#34D399'}
+                  stroke="#0B0B0D"
+                  strokeWidth="1.5"
                 />
                 <text
                   x={lbl.x}
                   y={lbl.y - (compact ? 0 : 3)}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fill={isAct ? '#F8E7C0' : '#CBD5E1'}
-                  fontSize={compact ? '9' : '10.5'}
-                  fontWeight={isAct ? '700' : '600'}
-                  letterSpacing="0.06em"
+                  fill={isAct ? '#FAFAFA' : '#A1A1AA'}
+                  fontSize={compact ? '9' : lang === 'si' ? '9.5' : '10'}
+                  fontWeight={isAct ? '600' : '500'}
                 >
-                  {m.short}
+                  {shortText}
                 </text>
                 {!compact && (
                   <text
@@ -199,10 +189,10 @@ export default function RadarSpiderChart({
                     y={lbl.y + 10}
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    fill={delta > 0 ? '#2EE6A6' : delta < 0 ? '#F59E0B' : '#94A3B8'}
+                    fill={delta > 0 ? '#34D399' : delta < 0 ? '#E5A95E' : '#71717A'}
                     fontSize="9.5"
                     fontFamily="JetBrains Mono, monospace"
-                    fontWeight="600"
+                    fontWeight="500"
                   >
                     {val.toFixed(1)}
                     {delta != null && delta !== 0 ? ` (${delta > 0 ? '+' : ''}${delta})` : ''}
@@ -214,60 +204,62 @@ export default function RadarSpiderChart({
         </svg>
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-1 text-[11px] text-slate-400">
+      {/* Minimal Legend */}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 mt-1.5 text-[11px] text-[#8E8E98]">
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#2EE6A6] shadow-[0_0_8px_#2EE6A6]" />
-          <span className="text-slate-200 font-medium">This Week</span>
+          <span className="w-2 h-2 rounded-full bg-[#34D399]" />
+          <span className="text-[#E4E4E7] font-medium">{t.scan.legendCurrent}</span>
         </span>
         {previousScores && (
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-slate-400/40 border border-slate-400/60 border-dashed" />
-            <span>Last Week (low color)</span>
+            <span className="w-2 h-2 rounded-full bg-[#71717A]" />
+            <span>{t.scan.legendPrev}</span>
           </span>
         )}
         {showPotential && potentialScores && (
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-0.5 bg-[#D6B26E]" />
-            <span className="text-[#D6B26E]">Achievable Potential</span>
+            <span className="w-2.5 h-0.5 bg-[#E5A95E]" />
+            <span className="text-[#E5A95E]">{t.scan.legendPot}</span>
           </span>
         )}
       </div>
 
-      {/* Tap / Hover Detail Pill */}
+      {/* Clean detail bar */}
       {!compact && (
-        <div className="mt-3 w-full min-h-[44px] rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2 flex items-center justify-between text-xs">
-          {activeMetric ? (
+        <div className="mt-3 w-full min-h-[40px] rounded-xl bg-[#1A1A1F] border border-[#26262E] px-3.5 py-2 flex items-center justify-between text-xs">
+          {activeMetric && activeMeta ? (
             <>
-              <div>
-                <span className="font-semibold text-white">{activeMetric.label}</span>
-                <span className="text-slate-400 ml-2 hidden sm:inline">• {activeMetric.focus}</span>
+              <div className="truncate pr-2">
+                <span className="font-semibold text-white">{activeMeta.label}</span>
+                <span className="text-[#8E8E98] ml-2 hidden sm:inline">{activeMeta.focus}</span>
               </div>
-              <div className="flex items-center gap-3 font-mono-num">
-                <span className="text-[#2EE6A6] font-bold">Now {currVal.toFixed(1)}</span>
-                {prevVal != null && <span className="text-slate-400">Prev {prevVal.toFixed(1)}</span>}
+              <div className="flex items-center gap-2.5 font-mono-num shrink-0">
+                <span className="text-[#34D399] font-semibold">
+                  {t.scan.now} {currVal.toFixed(1)}
+                </span>
+                {prevVal != null && (
+                  <span className="text-[#8E8E98]">
+                    {t.scan.prev} {prevVal.toFixed(1)}
+                  </span>
+                )}
                 {diff != null && (
                   <span
-                    className={`px-1.5 py-0.5 rounded font-semibold ${
-                      diff > 0
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : diff < 0
-                        ? 'bg-amber-500/15 text-amber-300'
-                        : 'bg-white/5 text-slate-400'
+                    className={`font-semibold ${
+                      diff > 0 ? 'text-[#34D399]' : diff < 0 ? 'text-[#E5A95E]' : 'text-[#71717A]'
                     }`}
                   >
                     {diff > 0 ? `+${diff}` : diff}
                   </span>
                 )}
                 {showPotential && potVal != null && (
-                  <span className="text-[#D6B26E]">Pot {potVal.toFixed(1)}</span>
+                  <span className="text-[#E5A95E]">
+                    {t.scan.pot} {potVal.toFixed(1)}
+                  </span>
                 )}
               </div>
             </>
           ) : (
-            <span className="text-slate-400 mx-auto text-[11px]">
-              Tap or hover any axis on the spider graph to inspect exact weekly deltas
-            </span>
+            <span className="text-[#71717A] mx-auto text-[11px]">{t.scan.chartHint}</span>
           )}
         </div>
       )}

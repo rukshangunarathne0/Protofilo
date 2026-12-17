@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Dumbbell,
   Droplets,
   Flame,
   Plus,
@@ -8,17 +7,15 @@ import {
   Check,
   Download,
   Upload,
-  Trophy,
   Trash2,
-  AlertTriangle,
-  Moon,
-  Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 import {
   COACH_EXERCISE_TEMPLATE,
   RUKSHAN_PROFILE,
   SL_PROTEIN_PRESETS,
 } from '../data/rukshanProfile';
+import { getT } from '../i18n/translations';
 
 function parseTotalReps(setsStr) {
   const nums = String(setsStr || '')
@@ -39,13 +36,14 @@ export default function WorkoutFuelView({
   onCopyDailyReport,
   onExportBackup,
   onImportBackup,
+  lang = 'en',
 }) {
+  const t = getT(lang);
   const [copied, setCopied] = useState(false);
   const [customFood, setCustomFood] = useState({ name: '', protein: '' });
   const [showLogger, setShowLogger] = useState(false);
 
-  // Workout logger draft pre-loaded with Rukshan's exact coach routine
-  const [draftTitle, setDraftTitle] = useState(`Coach Session #${sessions.length + 1}`);
+  const [draftTitle, setDraftTitle] = useState(`Session #${sessions.length + 1}`);
   const [draftSleep, setDraftSleep] = useState('7.0');
   const [draftWarmup, setDraftWarmup] = useState(true);
   const [draftNotes, setDraftNotes] = useState('');
@@ -92,7 +90,7 @@ export default function WorkoutFuelView({
     if (!extraEx.name.trim()) return;
     setDraftRows((rows) => [
       ...rows,
-      { name: extraEx.name.trim(), weight: extraEx.weight || 'BW', sets: extraEx.sets || '', hint: 'Added extra exercise' },
+      { name: extraEx.name.trim(), weight: extraEx.weight || 'BW', sets: extraEx.sets || '', hint: '' },
     ]);
     setExtraEx({ name: '', weight: 'BW', sets: '' });
   };
@@ -113,13 +111,13 @@ export default function WorkoutFuelView({
     onAddSession({
       id: `wo-${Date.now()}`,
       date: today,
-      title: draftTitle.trim() || `Coach Session (${today})`,
+      title: draftTitle.trim() || `Session (${today})`,
       sleepHours: parseFloat(draftSleep) || 7.0,
       wristWarmup: draftWarmup,
       notes: draftNotes.trim(),
       exercises: completed,
     });
-    setDraftTitle(`Coach Session #${sessions.length + 2}`);
+    setDraftTitle(`Session #${sessions.length + 2}`);
     setDraftNotes('');
     setDraftRows(
       COACH_EXERCISE_TEMPLATE.map((ex) => ({
@@ -169,78 +167,67 @@ export default function WorkoutFuelView({
     e.target.value = '';
   };
 
-  // Pick 4 key benchmark exercises to show progression across logged sessions
   const benchmarks = ['Australian Pull-ups', 'Bench Press', 'Bicep Curls', 'Lateral Dumbbell Raise'];
 
   return (
-    <div className="space-y-5">
-      {/* FUEL TARGETS: Water (3.0L) • Protein (110g) • Sugar Guard (<=4 spoons) */}
+    <div className="space-y-4">
+      {/* Fuel Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Water Target */}
-        <div className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+        {/* Water */}
+        <div className="surface rounded-2xl p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
-                <Droplets className="w-4 h-4" /> Water &amp; Jaw Debloat
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#9898A3] flex items-center gap-1.5 font-medium">
+                <Droplets className="w-3.5 h-3.5 text-[#60A5FA]" /> {t.workout.waterTitle}
               </span>
-              <span className="text-xs font-mono-num font-bold text-sky-300">{waterPct}%</span>
+              <span className="font-mono-num text-[#60A5FA]">{waterPct}%</span>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5 font-mono-num">
-              <span className="text-3xl font-extrabold text-white">
-                {(fuel.waterMl / 1000).toFixed(2)}L
-              </span>
-              <span className="text-xs text-slate-400">
-                / {(RUKSHAN_PROFILE.waterTargetMl / 1000).toFixed(1)}L target
-              </span>
+              <span className="text-3xl font-bold text-white">{(fuel.waterMl / 1000).toFixed(2)}L</span>
+              <span className="text-xs text-[#71717A]">{t.workout.waterTarget}</span>
             </div>
-            <div className="mt-2.5 h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-sky-500 to-[#2EE6A6] transition-all duration-400"
-                style={{ width: `${waterPct}%` }}
-              />
+            <div className="mt-3 h-1.5 rounded-full bg-[#24242A] overflow-hidden">
+              <div className="h-full rounded-full bg-[#60A5FA]" style={{ width: `${waterPct}%` }} />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 mt-4">
             <button
               onClick={() => adjustWater(250)}
-              className="py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-xs font-bold text-sky-200 cursor-pointer"
+              className="py-2 rounded-lg bg-[#1C1C21] hover:bg-[#25252C] border border-[#2B2B33] text-xs font-medium text-white cursor-pointer"
             >
               +250ml
             </button>
             <button
               onClick={() => adjustWater(500)}
-              className="py-2 rounded-xl bg-sky-400 text-[#07090D] hover:bg-sky-300 text-xs font-bold cursor-pointer"
+              className="py-2 rounded-lg bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] text-xs font-semibold cursor-pointer"
             >
               +500ml
             </button>
             <button
               onClick={() => adjustWater(-250)}
-              className="py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
+              className="py-2 rounded-lg bg-[#111114] hover:bg-[#1C1C21] border border-[#24242A] text-xs text-[#9898A3] cursor-pointer"
             >
               -250ml
             </button>
           </div>
         </div>
 
-        {/* Protein Target */}
-        <div className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+        {/* Protein */}
+        <div className="surface rounded-2xl p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#2EE6A6] flex items-center gap-1.5">
-                <Flame className="w-4 h-4" /> Lean Protein (60→64kg)
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#9898A3] flex items-center gap-1.5 font-medium">
+                <Flame className="w-3.5 h-3.5 text-[#34D399]" /> {t.workout.proteinTitle}
               </span>
-              <span className="text-xs font-mono-num font-bold text-[#2EE6A6]">{proteinPct}%</span>
+              <span className="font-mono-num text-[#34D399]">{proteinPct}%</span>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5 font-mono-num">
-              <span className="text-3xl font-extrabold text-white">{proteinTotal}g</span>
-              <span className="text-xs text-slate-400">/ {RUKSHAN_PROFILE.proteinTargetG}g daily</span>
+              <span className="text-3xl font-bold text-white">{proteinTotal}g</span>
+              <span className="text-xs text-[#71717A]">{t.workout.proteinTarget}</span>
             </div>
-            <div className="mt-2.5 h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#D6B26E] to-[#2EE6A6] transition-all duration-400"
-                style={{ width: `${proteinPct}%` }}
-              />
+            <div className="mt-3 h-1.5 rounded-full bg-[#24242A] overflow-hidden">
+              <div className="h-full rounded-full bg-[#34D399]" style={{ width: `${proteinPct}%` }} />
             </div>
           </div>
 
@@ -254,10 +241,10 @@ export default function WorkoutFuelView({
           >
             <input
               type="text"
-              placeholder="Custom food..."
+              placeholder={t.workout.customFoodPlaceholder}
               value={customFood.name}
               onChange={(e) => setCustomFood((p) => ({ ...p, name: e.target.value }))}
-              className="min-w-0 flex-1 px-2.5 py-2 rounded-lg bg-[#090D14] border border-white/10 text-xs text-white placeholder:text-slate-500"
+              className="min-w-0 flex-1 px-2.5 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white placeholder:text-[#52525B]"
             />
             <input
               type="number"
@@ -266,67 +253,56 @@ export default function WorkoutFuelView({
               placeholder="g"
               value={customFood.protein}
               onChange={(e) => setCustomFood((p) => ({ ...p, protein: e.target.value }))}
-              className="w-14 px-2 py-2 rounded-lg bg-[#090D14] border border-white/10 text-xs text-white font-mono-num"
+              className="w-14 px-2 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white font-mono-num"
             />
             <button
               type="submit"
-              className="px-3 py-2 rounded-lg bg-[#2EE6A6] text-[#07090D] font-bold text-xs cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-[#FAFAFA] text-[#0B0B0D] font-semibold text-xs cursor-pointer"
             >
-              Add
+              {t.workout.add}
             </button>
           </form>
         </div>
 
-        {/* Sugar Guard (Nestomalt / Tea) */}
+        {/* Sugar */}
         <div
-          className={`rounded-2xl p-4 sm:p-5 flex flex-col justify-between ${
-            sugarOver
-              ? 'bg-rose-950/35 border border-rose-500/40'
-              : 'glass-card'
+          className={`rounded-2xl p-5 flex flex-col justify-between border ${
+            sugarOver ? 'bg-[#221315] border-[#4E2328]' : 'surface'
           }`}
         >
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#D6B26E] flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4" /> Sugar Guard (Nestomalt)
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#9898A3] flex items-center gap-1.5 font-medium">
+                <AlertCircle className={`w-3.5 h-3.5 ${sugarOver ? 'text-[#F87171]' : 'text-[#E5A95E]'}`} />
+                {t.workout.sugarTitle}
               </span>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  sugarOver
-                    ? 'bg-rose-500/20 text-rose-300'
-                    : 'bg-emerald-500/15 text-emerald-300'
-                }`}
-              >
-                {sugarOver ? 'Face Bloat Risk' : 'Jaw-Safe'}
+              <span className={`text-[11px] font-medium ${sugarOver ? 'text-[#F87171]' : 'text-[#34D399]'}`}>
+                {sugarOver ? t.workout.sugarRisk : t.workout.sugarSafe}
               </span>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5 font-mono-num">
-              <span className="text-3xl font-extrabold text-white">{fuel.sugarSpoons}</span>
-              <span className="text-xs text-slate-400">
-                / ≤{RUKSHAN_PROFILE.sugarLimitSpoons} spoons today
-              </span>
+              <span className="text-3xl font-bold text-white">{fuel.sugarSpoons}</span>
+              <span className="text-xs text-[#71717A]">{t.workout.sugarTarget}</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1.5">
-              Cutting 9–12 spoons → ≤3 clears morning puffiness, T-zone oil &amp; dental plate staining.
-            </p>
+            <p className="text-[11px] text-[#8E8E98] mt-1.5 leading-relaxed">{t.workout.sugarHint}</p>
           </div>
 
           <div className="grid grid-cols-3 gap-2 mt-4">
             <button
               onClick={() => adjustSugar(1)}
-              className="py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-xs font-bold text-amber-200 cursor-pointer"
+              className="py-2 rounded-lg bg-[#1C1C21] hover:bg-[#25252C] border border-[#2B2B33] text-xs font-medium text-white cursor-pointer"
             >
-              +1 Spoon
+              +1
             </button>
             <button
               onClick={() => adjustSugar(2)}
-              className="py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-xs font-bold text-rose-200 cursor-pointer"
+              className="py-2 rounded-lg bg-[#1C1C21] hover:bg-[#25252C] border border-[#2B2B33] text-xs font-medium text-[#E5A95E] cursor-pointer"
             >
-              +2 (Cup)
+              +2
             </button>
             <button
               onClick={() => adjustSugar(-1)}
-              className="py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
+              className="py-2 rounded-lg bg-[#111114] hover:bg-[#1C1C21] border border-[#24242A] text-xs text-[#9898A3] cursor-pointer"
             >
               -1
             </button>
@@ -334,37 +310,40 @@ export default function WorkoutFuelView({
         </div>
       </div>
 
-      {/* 1-Tap Sri Lanka Protein Quick-Adds + Today's Food Log */}
-      <div className="glass-card rounded-2xl p-4 sm:p-5">
+      {/* Quick-add SL foods */}
+      <div className="surface rounded-2xl p-5">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold text-white">1-Tap Sri Lanka Protein Quick-Add</h3>
-          <span className="text-[11px] text-slate-400">Tap whenever you eat</span>
+          <h2 className="text-sm font-semibold text-white">{t.workout.quickAddTitle}</h2>
+          <span className="text-xs text-[#71717A]">{t.workout.quickAddHint}</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {SL_PROTEIN_PRESETS.map((p) => (
-            <button
-              key={p.name}
-              onClick={() => addProteinItem(p.name, p.protein)}
-              className="px-3 py-1.5 rounded-xl bg-[#090D14] hover:bg-white/10 border border-white/10 text-xs text-slate-200 transition cursor-pointer flex items-center gap-1.5"
-            >
-              <Plus className="w-3 h-3 text-[#2EE6A6]" />
-              <span>{p.name}</span>
-              <span className="font-mono-num text-[#2EE6A6] font-bold">+{p.protein}g</span>
-            </button>
-          ))}
+          {SL_PROTEIN_PRESETS.map((p) => {
+            const label = t.foods[p.name] || p.name;
+            return (
+              <button
+                key={p.name}
+                onClick={() => addProteinItem(label, p.protein)}
+                className="px-3 py-1.5 rounded-lg bg-[#1B1B20] hover:bg-[#25252C] border border-[#292931] text-xs text-[#E4E4E7] transition cursor-pointer flex items-center gap-1.5"
+              >
+                <Plus className="w-3 h-3 text-[#34D399]" />
+                <span>{label}</span>
+                <span className="font-mono-num text-[#9898A3]">+{p.protein}g</span>
+              </button>
+            );
+          })}
         </div>
 
         {(fuel.proteinLog || []).length > 0 && (
-          <div className="mt-4 pt-3 border-t border-white/[0.06] flex flex-wrap gap-2">
+          <div className="mt-4 pt-3 border-t border-[#24242A] flex flex-wrap gap-2">
             {fuel.proteinLog.map((item) => (
               <span
                 key={item.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#2EE6A6]/10 border border-[#2EE6A6]/25 text-xs text-emerald-100"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#111114] border border-[#26262E] text-xs text-[#E4E4E7]"
               >
-                {item.name} <strong className="font-mono-num">{item.protein}g</strong>
+                {item.name} <strong className="font-mono-num text-[#34D399]">{item.protein}g</strong>
                 <button
                   onClick={() => removeProteinItem(item.id)}
-                  className="text-emerald-300/60 hover:text-rose-300 cursor-pointer ml-0.5"
+                  className="text-[#71717A] hover:text-[#F87171] cursor-pointer ml-0.5"
                 >
                   ×
                 </button>
@@ -374,46 +353,40 @@ export default function WorkoutFuelView({
         )}
       </div>
 
-      {/* WORKOUT SECTION: Coach 5-Day Program Logger + History */}
-      <div className="glass-card-gold rounded-2xl p-4 sm:p-5">
+      {/* Workout Logger */}
+      <div className="surface rounded-2xl p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] uppercase tracking-[0.16em] text-[#D6B26E] font-semibold flex items-center gap-1.5">
-              <Dumbbell className="w-3.5 h-3.5" /> Coach 5-Day Calisthenics &amp; Strength Log
-            </div>
-            <h2 className="text-xl font-bold text-white mt-1">
-              Pre-Loaded With Your Real Routine ({sessions.length} Sessions)
+            <h2 className="text-base font-semibold text-white">
+              {t.workout.sessionsTitle} ({sessions.length})
             </h2>
-            <p className="text-xs text-slate-300/80 mt-0.5">
-              Log sets, track cable assistance numbers, add extra exercises anytime, and watch your strength climb.
-            </p>
+            <p className="text-xs text-[#8E8E98] mt-0.5">{t.workout.sessionsSub}</p>
           </div>
           <button
             onClick={() => setShowLogger((v) => !v)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6B26E] hover:bg-[#E2C285] text-[#090C11] font-bold text-sm transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] font-semibold text-xs transition cursor-pointer shrink-0"
           >
-            <Plus className="w-4 h-4" />
-            {showLogger ? 'Close Logger' : 'Log Today’s Workout'}
+            <Plus className="w-3.5 h-3.5" />
+            {showLogger ? t.workout.closeLogger : t.workout.logBtn}
           </button>
         </div>
 
-        {/* Interactive Workout Session Form */}
         {showLogger && (
-          <form onSubmit={handleSaveWorkout} className="mt-4 pt-4 border-t border-white/10 space-y-3">
+          <form onSubmit={handleSaveWorkout} className="mt-4 pt-4 border-t border-[#24242A] space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-[10px] uppercase text-slate-400 mb-1">Session Title</label>
+                <label className="block text-[11px] text-[#8E8E98] mb-1">
+                  {t.workout.sessionTitleLabel}
+                </label>
                 <input
                   type="text"
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#090D14] border border-white/10 text-xs text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white"
                 />
               </div>
               <div>
-                <label className="block text-[10px] uppercase text-slate-400 mb-1 flex items-center gap-1">
-                  <Moon className="w-3 h-3" /> Sleep Last Night (hrs)
-                </label>
+                <label className="block text-[11px] text-[#8E8E98] mb-1">{t.workout.sleepLabel}</label>
                 <input
                   type="number"
                   step="0.5"
@@ -421,18 +394,18 @@ export default function WorkoutFuelView({
                   max="12"
                   value={draftSleep}
                   onChange={(e) => setDraftSleep(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#090D14] border border-white/10 text-xs text-white font-mono-num"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white font-mono-num"
                 />
               </div>
               <div className="flex items-end">
-                <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#090D14] border border-white/10 text-xs text-slate-200 w-full cursor-pointer">
+                <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-[#D4D4D8] w-full cursor-pointer">
                   <input
                     type="checkbox"
                     checked={draftWarmup}
                     onChange={(e) => setDraftWarmup(e.target.checked)}
-                    className="accent-[#2EE6A6]"
+                    className="accent-[#34D399]"
                   />
-                  <span>3–5 min Wrist Warm-Up Done</span>
+                  <span>{t.workout.wristWarmupLabel}</span>
                 </label>
               </div>
             </div>
@@ -441,66 +414,63 @@ export default function WorkoutFuelView({
               {draftRows.map((row, idx) => (
                 <div
                   key={`${row.name}-${idx}`}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl bg-[#090D14] border border-white/[0.07] p-2.5"
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl bg-[#111114] border border-[#222228] p-2.5"
                 >
                   <div className="sm:col-span-5">
-                    <div className="text-xs font-bold text-white">{row.name}</div>
-                    <div className="text-[10px] text-slate-500">{row.hint}</div>
+                    <div className="text-xs font-medium text-white">{row.name}</div>
+                    {row.hint && <div className="text-[11px] text-[#71717A]">{row.hint}</div>}
                   </div>
                   <input
                     type="text"
                     value={row.weight}
                     onChange={(e) => updateDraftRow(idx, 'weight', e.target.value)}
-                    placeholder="Weight / Assist #"
-                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-xs text-slate-200 font-mono-num"
+                    placeholder={t.workout.weightPlaceholder}
+                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-[#D4D4D8] font-mono-num"
                   />
                   <input
                     type="text"
                     value={row.sets}
                     onChange={(e) => updateDraftRow(idx, 'sets', e.target.value)}
-                    placeholder="Sets e.g. 8, 8, 7"
-                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-black/50 border border-[#2EE6A6]/30 text-xs text-white font-mono-num placeholder:text-slate-600"
+                    placeholder={t.workout.setsPlaceholder}
+                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#0B0B0D] border border-[#32323A] text-xs text-white font-mono-num placeholder:text-[#52525B]"
                   />
-                  <div className="sm:col-span-1 text-right font-mono-num text-xs text-[#2EE6A6] font-bold">
-                    {row.sets ? `${parseTotalReps(row.sets)}r` : '—'}
+                  <div className="sm:col-span-1 text-right font-mono-num text-xs text-[#34D399]">
+                    {row.sets ? `${parseTotalReps(row.sets)}` : '—'}
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Add Extra Exercise Row */}
-            <div className="rounded-xl bg-white/[0.03] border border-dashed border-white/15 p-3">
-              <div className="text-[11px] font-bold text-[#D6B26E] mb-2">
-                + Did More Today? Add Extra Exercise
-              </div>
+            <div className="rounded-xl bg-[#111114] border border-dashed border-[#2E2E36] p-3">
+              <div className="text-xs font-medium text-[#D4D4D8] mb-2">{t.workout.extraHeading}</div>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <input
                   type="text"
-                  placeholder="Exercise name (e.g. Hanging Leg Raises, Frog Stand)"
+                  placeholder={t.workout.extraNamePlaceholder}
                   value={extraEx.name}
                   onChange={(e) => setExtraEx((p) => ({ ...p, name: e.target.value }))}
-                  className="sm:col-span-5 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-xs text-white"
+                  className="sm:col-span-5 px-2.5 py-1.5 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white"
                 />
                 <input
                   type="text"
-                  placeholder="Weight / sec"
+                  placeholder={t.workout.extraWeightPlaceholder}
                   value={extraEx.weight}
                   onChange={(e) => setExtraEx((p) => ({ ...p, weight: e.target.value }))}
-                  className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-xs text-white"
+                  className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white"
                 />
                 <input
                   type="text"
-                  placeholder="Sets e.g. 12, 10, 10"
+                  placeholder={t.workout.extraSetsPlaceholder}
                   value={extraEx.sets}
                   onChange={(e) => setExtraEx((p) => ({ ...p, sets: e.target.value }))}
-                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-xs text-white"
+                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white"
                 />
                 <button
                   type="button"
                   onClick={handleAddExtraRow}
-                  className="sm:col-span-2 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+                  className="sm:col-span-2 px-3 py-1.5 rounded-lg bg-[#1D1D22] hover:bg-[#26262E] text-xs font-medium text-white cursor-pointer"
                 >
-                  + Add Row
+                  + {t.workout.addRow}
                 </button>
               </div>
             </div>
@@ -510,24 +480,24 @@ export default function WorkoutFuelView({
                 type="text"
                 value={draftNotes}
                 onChange={(e) => setDraftNotes(e.target.value)}
-                placeholder="Notes (e.g. clean form on 2.5kg laterals, top-half pull-up felt closer)"
-                className="flex-1 px-3 py-2 rounded-lg bg-[#090D14] border border-white/10 text-xs text-white"
+                placeholder={t.workout.notesPlaceholder}
+                className="flex-1 px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white"
               />
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-[#2EE6A6] hover:bg-emerald-300 text-[#07090D] font-bold text-xs cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] font-semibold text-xs cursor-pointer"
               >
-                Save Workout Session
+                {t.workout.saveWorkout}
               </button>
             </div>
           </form>
         )}
       </div>
 
-      {/* Benchmark Strength Progression + Planche Skill Ladder */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 glass-card rounded-2xl p-4 sm:p-5">
-          <h3 className="text-sm font-bold text-white mb-3">Strength Progression Trends</h3>
+      {/* Trends + Planche */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 surface rounded-2xl p-5">
+          <h3 className="text-sm font-semibold text-white mb-3.5">{t.workout.trendsTitle}</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {benchmarks.map((exName) => {
               const history = sessions
@@ -539,28 +509,24 @@ export default function WorkoutFuelView({
               const maxReps = Math.max(1, ...history.map((h) => h.reps));
               const latest = history[history.length - 1];
               return (
-                <div key={exName} className="rounded-xl bg-[#090D14] border border-white/[0.07] p-3">
+                <div key={exName} className="rounded-xl bg-[#111114] border border-[#222228] p-3.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-white">{exName}</span>
+                    <span className="text-xs font-medium text-white">{exName}</span>
                     {latest && (
-                      <span className="text-[11px] font-mono-num text-[#D6B26E] font-semibold">
-                        {latest.weight}
-                      </span>
+                      <span className="text-[11px] font-mono-num text-[#9898A3]">{latest.weight}</span>
                     )}
                   </div>
                   <div className="mt-3 flex items-end gap-2 h-16">
                     {history.map((h, i) => (
                       <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
-                        <span className="text-[9px] font-mono-num text-slate-400 mb-0.5">{h.reps}</span>
+                        <span className="text-[9px] font-mono-num text-[#8E8E98] mb-0.5">{h.reps}</span>
                         <div
-                          className={`w-full rounded-t-md ${
-                            i === history.length - 1
-                              ? 'bg-gradient-to-t from-[#2EE6A6]/60 to-[#2EE6A6]'
-                              : 'bg-slate-600/40'
+                          className={`w-full rounded-t ${
+                            i === history.length - 1 ? 'bg-[#34D399]' : 'bg-[#2A2A32]'
                           }`}
                           style={{ height: `${Math.max(16, (h.reps / maxReps) * 100)}%` }}
                         />
-                        <span className="text-[9px] font-mono-num text-slate-500 mt-1">{h.date}</span>
+                        <span className="text-[9px] font-mono-num text-[#63636E] mt-1">{h.date}</span>
                       </div>
                     ))}
                   </div>
@@ -570,42 +536,36 @@ export default function WorkoutFuelView({
           </div>
         </div>
 
-        {/* Planche Progression Ladder */}
-        <div className="lg:col-span-5 glass-card rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-              <Trophy className="w-4 h-4 text-[#D6B26E]" /> Dream Goal: Planche Ladder
-            </h3>
-            <span className="text-[10px] text-slate-400">Tap badge to update</span>
+        <div className="lg:col-span-5 surface rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-3.5">
+            <h3 className="text-sm font-semibold text-white">{t.workout.plancheTitle}</h3>
+            <span className="text-[11px] text-[#71717A]">{t.workout.plancheHint}</span>
           </div>
-          <div className="space-y-2">
+          <div className="divide-y divide-[#222228]">
             {plancheLadder.map((step) => (
-              <div
-                key={step.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-[#090D14] border border-white/[0.06] px-3 py-2"
-              >
+              <div key={step.id} className="py-2.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white truncate">{step.name}</div>
-                  <div className="text-[10px] text-slate-500">{step.eta}</div>
+                  <div className="text-xs font-medium text-white truncate">{step.name}</div>
+                  <div className="text-[11px] text-[#71717A]">{step.eta}</div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <input
                     type="text"
                     value={step.best}
                     onChange={(e) => updatePlancheBest(step.id, e.target.value)}
-                    className="w-16 px-1.5 py-0.5 rounded bg-black/50 border border-white/10 text-[10px] font-mono-num text-slate-200 text-center"
+                    className="w-16 px-1.5 py-0.5 rounded bg-[#0B0B0D] border border-[#26262E] text-[10px] font-mono-num text-[#D4D4D8] text-center"
                   />
                   <button
                     onClick={() => cyclePlancheStatus(step.id)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase cursor-pointer ${
+                    className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer ${
                       step.status === 'unlocked'
-                        ? 'bg-emerald-500/20 text-emerald-300'
+                        ? 'bg-[#34D399]/15 text-[#34D399]'
                         : step.status === 'active'
-                        ? 'bg-[#D6B26E]/20 text-[#F2D9A2]'
-                        : 'bg-white/5 text-slate-500'
+                        ? 'bg-[#E5A95E]/15 text-[#E5A95E]'
+                        : 'bg-[#1D1D22] text-[#71717A]'
                     }`}
                   >
-                    {step.status}
+                    {t.workout.statusLabels[step.status]}
                   </button>
                 </div>
               </div>
@@ -614,24 +574,24 @@ export default function WorkoutFuelView({
         </div>
       </div>
 
-      {/* Recent Workout Sessions List */}
-      <div className="glass-card rounded-2xl p-4 sm:p-5">
-        <h3 className="text-sm font-bold text-white mb-3">Logged Workout History</h3>
+      {/* Past Sessions */}
+      <div className="surface rounded-2xl p-5">
+        <h3 className="text-sm font-semibold text-white mb-3">{t.workout.historyTitle}</h3>
         <div className="space-y-3">
           {[...sessions].reverse().map((s) => (
-            <div key={s.id} className="rounded-xl bg-[#090D14] border border-white/[0.07] p-3.5">
+            <div key={s.id} className="rounded-xl bg-[#111114] border border-[#222228] p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div>
-                  <span className="text-sm font-bold text-white">{s.title}</span>
-                  <span className="text-xs text-slate-400 font-mono-num ml-2">{s.date}</span>
-                  <span className="text-[11px] text-sky-300 font-mono-num ml-2">
-                    • Sleep {s.sleepHours}h
+                  <span className="text-xs font-semibold text-white">{s.title}</span>
+                  <span className="text-xs text-[#71717A] font-mono-num ml-2">{s.date}</span>
+                  <span className="text-xs text-[#8E8E98] font-mono-num ml-2">
+                    · {t.workout.sleepShort} {s.sleepHours}h
                   </span>
                 </div>
                 {sessions.length > 1 && (
                   <button
                     onClick={() => onDeleteSession(s.id)}
-                    className="p-1 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                    className="p-1 rounded text-[#71717A] hover:text-[#F87171] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -641,48 +601,44 @@ export default function WorkoutFuelView({
                 {s.exercises.map((ex, i) => (
                   <div
                     key={i}
-                    className="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5 text-[11px]"
+                    className="flex items-center justify-between rounded-lg bg-[#18181D] px-2.5 py-1.5 text-[11px]"
                   >
-                    <span className="text-slate-200 font-medium truncate pr-2">{ex.name}</span>
-                    <span className="font-mono-num text-[#2EE6A6] shrink-0">
+                    <span className="text-[#D4D4D8] truncate pr-2">{ex.name}</span>
+                    <span className="font-mono-num text-[#34D399] shrink-0">
                       {ex.weight !== 'BW' ? `${ex.weight} · ` : ''}
                       {ex.sets}
                     </span>
                   </div>
                 ))}
               </div>
-              {s.notes && <p className="text-[11px] text-slate-400 mt-2 italic">“{s.notes}”</p>}
+              {s.notes && <p className="text-[11px] text-[#8E8E98] mt-2">“{s.notes}”</p>}
             </div>
           ))}
         </div>
       </div>
 
-      {/* Daily Chat Sync + Backup Box */}
-      <div className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Report & Backup */}
+      <div className="surface rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="text-xs font-bold text-[#D6B26E] flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> Daily Check-In Sync (Send To Coach / AI)
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Copy today’s exact numbers in 1 tap to paste into our daily chat, or back up/restore all your scans &amp; logs.
-          </p>
+          <div className="text-sm font-semibold text-white">{t.workout.syncTitle}</div>
+          <p className="text-xs text-[#8E8E98] mt-0.5">{t.workout.syncSub}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             onClick={handleCopy}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2EE6A6] text-[#07090D] font-bold text-xs cursor-pointer hover:bg-emerald-300"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAFAFA] text-[#0B0B0D] font-semibold text-xs cursor-pointer hover:bg-[#E4E4E7]"
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copied Today’s Report!' : 'Copy Daily Report'}
+            {copied ? t.workout.copied : t.workout.copyReport}
           </button>
           <button
             onClick={onExportBackup}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1D1D22] hover:bg-[#26262E] border border-[#2B2B33] text-xs font-medium text-white cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" /> Backup JSON
+            <Download className="w-3.5 h-3.5" /> {t.workout.backup}
           </button>
-          <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer">
-            <Upload className="w-3.5 h-3.5" /> Restore
+          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1D1D22] hover:bg-[#26262E] border border-[#2B2B33] text-xs font-medium text-white cursor-pointer">
+            <Upload className="w-3.5 h-3.5" /> {t.workout.restore}
             <input type="file" accept="application/json" onChange={handleImportFile} className="hidden" />
           </label>
         </div>

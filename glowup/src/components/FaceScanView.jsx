@@ -3,25 +3,20 @@ import {
   Camera,
   Image as ImageIcon,
   Focus,
-  ScanFace,
-  Sparkles,
   TrendingUp,
   TrendingDown,
   Trash2,
-  ShieldCheck,
   RefreshCw,
   AlertCircle,
-  Eye,
-  Calendar,
-  Wand2,
   ArrowRight,
-  CheckCircle2,
+  Check,
   Clock,
 } from 'lucide-react';
 import RadarSpiderChart from './RadarSpiderChart';
 import { METRIC_KEYS, RUKSHAN_PROFILE } from '../data/rukshanProfile';
 import { analyzeFaceImage, ensureFaceModels } from '../utils/faceAnalyzer';
 import { generateRoutineForScan } from '../utils/routineGenerator';
+import { getT } from '../i18n/translations';
 
 function isMobileBrowser() {
   if (typeof navigator === 'undefined') return false;
@@ -38,14 +33,16 @@ export default function FaceScanView({
   onApplyRoutineForScan,
   onGoToRoutine,
   onDeleteScan,
+  lang = 'en',
 }) {
+  const t = getT(lang);
   const [selectedId, setSelectedId] = useState(scans[scans.length - 1]?.id || null);
   const [compareId, setCompareId] = useState(scans.length > 1 ? scans[scans.length - 2]?.id : '');
   const [showPotential, setShowPotential] = useState(true);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanningPreviewUrl, setScanningPreviewUrl] = useState(null);
-  const [modelStatus, setModelStatus] = useState('idle'); // idle | loading | ready | error
+  const [modelStatus, setModelStatus] = useState('idle');
   const [scanError, setScanError] = useState('');
   const [liveOverlay, setLiveOverlay] = useState(null);
   const [scanLabel, setScanLabel] = useState('');
@@ -57,7 +54,6 @@ export default function FaceScanView({
   const mobile = isMobileBrowser();
 
   useEffect(() => {
-    // Pre-warm the 550KB local neural landmark models quietly
     setModelStatus('loading');
     ensureFaceModels()
       .then(() => setModelStatus('ready'))
@@ -69,7 +65,10 @@ export default function FaceScanView({
     if (scans.length > 0 && !scans.some((s) => s.id === selectedId)) {
       setSelectedId(scans[scans.length - 1].id);
     }
-    if (scans.length > 1 && (!compareId || compareId === selectedId || !scans.some((s) => s.id === compareId))) {
+    if (
+      scans.length > 1 &&
+      (!compareId || compareId === selectedId || !scans.some((s) => s.id === compareId))
+    ) {
       const idx = scans.findIndex((s) => s.id === selectedId);
       const fallback = idx > 0 ? scans[idx - 1] : scans[0];
       if (fallback && fallback.id !== selectedId) setCompareId(fallback.id);
@@ -80,8 +79,8 @@ export default function FaceScanView({
   const previousScan = scans.find((s) => s.id === compareId && s.id !== currentScan?.id) || null;
 
   const generatedPreview = useMemo(
-    () => (currentScan ? generateRoutineForScan(currentScan, []) : null),
-    [currentScan]
+    () => (currentScan ? generateRoutineForScan(currentScan, [], lang) : null),
+    [currentScan, lang]
   );
   const isActivePlan = Boolean(currentScan && routinePlanMeta?.scanId === currentScan.id);
 
@@ -90,7 +89,7 @@ export default function FaceScanView({
 
   const stopCamera = () => {
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
     }
     setCameraOpen(false);
@@ -113,7 +112,9 @@ export default function FaceScanView({
       });
     } catch {
       setScanError(
-        'Camera permission blocked or unavailable on this browser — tap "Upload Photo" to scan a front selfie instead.'
+        lang === 'si'
+          ? 'කැමරාවට අවසර නැත — "ගැලරියෙන් තෝරන්න" භාවිතා කරන්න.'
+          : 'Camera permission blocked — choose a photo from your gallery instead.'
       );
     }
   };
@@ -124,7 +125,9 @@ export default function FaceScanView({
     try {
       const result = await analyzeFaceImage(sourceEl);
       const today = new Date().toISOString().slice(0, 10);
-      const finalLabel = (customLabelOverride || scanLabel).trim() || `Biometric Scan (${today})`;
+      const finalLabel =
+        (customLabelOverride || scanLabel).trim() ||
+        (lang === 'si' ? `මුහුණු ස්කෑන් (${today})` : `Face Check-In (${today})`);
       const newScan = {
         id: `scan-${Date.now()}`,
         date: today,
@@ -137,7 +140,6 @@ export default function FaceScanView({
         insights: result.insights,
         metricsRaw: result.metricsRaw,
         thumbnailDataUrl: result.thumbnailDataUrl,
-        notes: 'On-device 68-point facial landmark + skin/eye/hair pixel scan.',
       };
       setLiveOverlay(result.overlayDataUrl);
       const prevLatest = scans[scans.length - 1];
@@ -146,7 +148,12 @@ export default function FaceScanView({
       if (prevLatest) setCompareId(prevLatest.id);
       setScanLabel('');
     } catch (err) {
-      setScanError(err?.message || 'Could not analyze photo. Try a well-lit front selfie.');
+      setScanError(
+        err?.message ||
+          (lang === 'si'
+            ? 'මුහුණ පැහැදිලිව හඳුනාගත නොහැකි විය. හොඳ ආලෝකයේ කෙළින් බලා ගත් ඡායාරූපයක් භාවිතා කරන්න.'
+            : 'Could not detect a clear front face. Try even daylight facing straight ahead.')
+      );
     } finally {
       setScanning(false);
       setScanningPreviewUrl(null);
@@ -164,7 +171,7 @@ export default function FaceScanView({
       img.onload = () => runAnalysis(img, customLabelOverride);
       img.onerror = () => {
         setScanningPreviewUrl(null);
-        setScanError('Unsupported image file. Please select a JPG or PNG selfie.');
+        setScanError('Unsupported image file. Please select a JPG or PNG photo.');
       };
       img.src = dataUrl;
     };
@@ -190,7 +197,6 @@ export default function FaceScanView({
     c.width = video.videoWidth || 640;
     c.height = video.videoHeight || 800;
     const ctx = c.getContext('2d');
-    // Un-mirror front selfie so landmarks match naturally
     ctx.translate(c.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, c.width, c.height);
@@ -218,7 +224,6 @@ export default function FaceScanView({
     }
   };
 
-  // Days until next weekly check-in (7 days from latest scan)
   const latestDate = scans[scans.length - 1]?.date;
   let daysToNextScan = 7;
   if (latestDate) {
@@ -227,51 +232,40 @@ export default function FaceScanView({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Top Scanner Action Header */}
-      <div className="glass-card-gold rounded-2xl p-4 sm:p-5">
+    <div className="space-y-4">
+      {/* Scanner Controls */}
+      <div className="surface rounded-2xl p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-[#D6B26E] font-semibold">
-              <ScanFace className="w-3.5 h-3.5" />
-              <span>68-Point On-Device Biometric Face Scanner</span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] tracking-normal normal-case">
-                <ShieldCheck className="w-3 h-3" /> 100% Private &amp; Free
-              </span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-white mt-1">
-              Scan Your Face &amp; Track Weekly Gains
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300/80 mt-0.5">
-              Scan any front selfie — APEX scores 7 facial features and automatically builds a custom 7-day routine for that exact face. Photos never leave your device.
-            </p>
+            <h1 className="text-lg font-semibold text-white tracking-tight">{t.scan.title}</h1>
+            <p className="text-xs text-[#8E8E98] mt-0.5 leading-relaxed">{t.scan.subtitle}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               onClick={handleTakePhotoClick}
               disabled={scanning}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6B26E] hover:bg-[#E2C285] text-[#090C11] font-bold text-sm transition cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] font-semibold text-xs transition cursor-pointer disabled:opacity-50"
             >
               <Camera className="w-4 h-4" />
-              {cameraOpen ? 'Close Camera' : 'Take Photo Now'}
+              {cameraOpen ? t.scan.closeCamera : t.scan.takePhoto}
             </button>
             <button
               onClick={() => galleryInputRef.current?.click()}
               disabled={scanning}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1D1D22] hover:bg-[#26262E] border border-[#2C2C34] text-white font-medium text-xs transition cursor-pointer disabled:opacity-50"
             >
               <ImageIcon className="w-4 h-4" />
-              Choose Photo
+              {t.scan.choosePhoto}
             </button>
             {mobile && (
               <button
                 onClick={cameraOpen ? stopCamera : startCamera}
                 disabled={scanning}
-                className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-slate-200 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-transparent hover:bg-[#1D1D22] border border-[#2C2C34] text-[#A1A1AA] hover:text-white font-medium text-xs transition cursor-pointer disabled:opacity-50"
               >
-                <Focus className="w-3.5 h-3.5 text-[#2EE6A6]" />
-                Live Guide
+                <Focus className="w-3.5 h-3.5" />
+                {t.scan.liveGuide}
               </button>
             )}
             <input
@@ -292,148 +286,134 @@ export default function FaceScanView({
           </div>
         </div>
 
-        {/* Optional Scan Label + Model Ready Bar */}
-        <div className="mt-3.5 pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="mt-4 pt-3.5 border-t border-[#24242A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <input
             type="text"
             value={scanLabel}
             onChange={(e) => setScanLabel(e.target.value)}
-            placeholder="Optional label (e.g. Week 3 After Taper Haircut)"
-            className="w-full sm:max-w-xs px-3 py-1.5 rounded-lg bg-black/40 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#D6B26E]/60"
+            placeholder={t.scan.labelPlaceholder}
+            className="w-full sm:max-w-xs px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
           />
-          <div className="flex items-center gap-3 text-[11px] text-slate-400">
+          <div className="flex items-center gap-3 text-[11px] text-[#8E8E98]">
             <span className="flex items-center gap-1.5">
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-1.5 h-1.5 rounded-full ${
                   modelStatus === 'ready'
-                    ? 'bg-emerald-400'
+                    ? 'bg-[#34D399]'
                     : modelStatus === 'loading'
-                    ? 'bg-amber-400 animate-pulse'
-                    : 'bg-rose-400'
+                    ? 'bg-[#E5A95E] animate-pulse'
+                    : 'bg-[#F87171]'
                 }`}
               />
               {modelStatus === 'ready'
-                ? 'Neural 68-Landmark Engine Ready'
+                ? t.scan.engineReady
                 : modelStatus === 'loading'
-                ? 'Loading local face models...'
-                : 'Model load issue — refresh'}
+                ? t.scan.engineLoading
+                : t.scan.engineError}
             </span>
-            <span className="hidden sm:inline text-white/15">|</span>
-            <span className="flex items-center gap-1 text-[#D6B26E]">
-              <Calendar className="w-3.5 h-3.5" />
-              {daysToNextScan === 0 ? 'Weekly scan due today!' : `Next weekly scan in ${daysToNextScan}d`}
-            </span>
+            <span className="text-[#2E2E36]">|</span>
+            <span>{daysToNextScan === 0 ? t.scan.dueToday : t.scan.nextScanIn(daysToNextScan)}</span>
           </div>
         </div>
 
         {/* Live Camera Viewfinder */}
         {cameraOpen && (
-          <div className="mt-4 relative rounded-2xl overflow-hidden bg-black border border-[#D6B26E]/40 max-w-sm mx-auto">
+          <div className="mt-4 relative rounded-xl overflow-hidden bg-black border border-[#2E2E36] max-w-sm mx-auto">
             <video
               ref={videoRef}
               playsInline
               muted
               className="w-full aspect-[3/4] object-cover scale-x-[-1]"
             />
-            {/* Framing guide oval */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="w-48 h-64 rounded-[50%] border-2 border-dashed border-[#2EE6A6]/75 shadow-[0_0_0_9999px_rgba(7,9,13,0.45)]" />
+              <div className="w-48 h-64 rounded-[50%] border border-dashed border-white/70 shadow-[0_0_0_9999px_rgba(11,11,13,0.48)]" />
             </div>
             <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
-              <span className="text-[11px] bg-black/70 px-2.5 py-1 rounded-lg text-slate-200">
-                Look straight • Natural light
+              <span className="text-[11px] bg-black/70 px-2.5 py-1 rounded-lg text-[#E4E4E7]">
+                {t.scan.lookStraight}
               </span>
               <button
                 onClick={handleCaptureCamera}
-                className="px-4 py-2 rounded-xl bg-[#2EE6A6] text-[#07090D] font-bold text-xs cursor-pointer hover:bg-emerald-300"
+                className="px-4 py-2 rounded-xl bg-[#FAFAFA] text-[#0B0B0D] font-semibold text-xs cursor-pointer hover:bg-[#E4E4E7]"
               >
-                Capture &amp; Scan
+                {t.scan.captureBtn}
               </button>
             </div>
           </div>
         )}
 
-        {/* Scanning Animation */}
+        {/* Scanning Progress */}
         {scanning && (
-          <div className="mt-4 relative overflow-hidden rounded-xl bg-[#0B0F17] border border-[#2EE6A6]/40 p-5 text-center">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#2EE6A6] to-transparent animate-scan-sweep" />
+          <div className="mt-4 rounded-xl bg-[#111114] border border-[#2A2A32] p-5 text-center">
             {scanningPreviewUrl ? (
-              <div className="relative w-32 h-32 mx-auto rounded-2xl overflow-hidden border-2 border-[#2EE6A6]/60 mb-3">
+              <div className="relative w-28 h-28 mx-auto rounded-xl overflow-hidden border border-[#3F3F46] mb-3">
                 <img
                   src={scanningPreviewUrl}
-                  alt="Scanning face"
-                  className="w-full h-full object-cover opacity-85"
+                  alt="Scanning"
+                  className="w-full h-full object-cover opacity-80"
                 />
-                <div className="absolute inset-x-0 top-0 h-1 bg-[#2EE6A6] shadow-[0_0_12px_#2EE6A6] animate-scan-sweep" />
+                <div className="absolute inset-x-0 top-0 h-0.5 bg-[#34D399] animate-scan-line" />
               </div>
             ) : (
-              <RefreshCw className="w-7 h-7 text-[#2EE6A6] animate-spin mx-auto" />
+              <RefreshCw className="w-6 h-6 text-[#A1A1AA] animate-spin mx-auto mb-2" />
             )}
-            <p className="text-sm font-semibold text-white mt-1">
-              Scanning 68 Facial Landmarks &amp; Building Your Custom Routine...
-            </p>
-            <p className="text-xs text-slate-400 mt-1">Running 100% locally in your browser</p>
+            <p className="text-sm font-medium text-white">{t.scan.scanningTitle}</p>
+            <p className="text-xs text-[#8E8E98] mt-0.5">{t.scan.scanningSub}</p>
           </div>
         )}
 
         {scanError && (
-          <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-200">
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-[#2A1618] border border-[#5B262A] p-3 text-xs text-[#FCA5A5]">
             <div className="flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#F87171]" />
               <span>{scanError}</span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={handleTakePhotoClick}
-                className="px-2.5 py-1 rounded-lg bg-[#D6B26E] text-[#090C11] font-bold text-[11px] cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] text-[#0B0B0D] font-semibold text-[11px] cursor-pointer"
               >
-                Take Photo
+                {t.scan.takePhoto}
               </button>
               <button
                 onClick={() => galleryInputRef.current?.click()}
-                className="px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold text-[11px] cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 text-white font-medium text-[11px] cursor-pointer"
               >
-                Choose Photo
+                {t.scan.choosePhoto}
               </button>
             </div>
           </div>
         )}
       </div>
 
-      {/* Main Results Grid: Spider Graph + Scoreboard & Biometric Preview */}
+      {/* Spider Chart + Scoreboard */}
       {currentScan && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* LEFT: Dual-Layer Spider Chart */}
-          <div className="lg:col-span-7 glass-card rounded-2xl p-4 sm:p-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 surface rounded-2xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
-                <h3 className="text-base font-bold text-white">Weekly Biometric Spider Graph</h3>
-                <p className="text-xs text-slate-400">
-                  Vibrant = This Week • Muted low-color = Previous Week
-                </p>
+                <h2 className="text-sm font-semibold text-white">{t.scan.spiderTitle}</h2>
+                <p className="text-xs text-[#8E8E98]">{t.scan.spiderSub}</p>
               </div>
               <button
                 onClick={() => setShowPotential((v) => !v)}
-                className={`px-3 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
                   showPotential
-                    ? 'bg-[#D6B26E]/15 border-[#D6B26E]/45 text-[#F2D9A2]'
-                    : 'bg-white/5 border-white/10 text-slate-400'
+                    ? 'bg-[#1D1D22] border-[#E5A95E]/50 text-[#E5A95E]'
+                    : 'bg-transparent border-[#2A2A32] text-[#8E8E98]'
                 }`}
               >
-                {showPotential ? '✓ Potential Ring ON' : '+ Show Potential Ring'}
+                {showPotential ? t.scan.potentialOn : t.scan.potentialOff}
               </button>
             </div>
 
-            {/* Compare Selectors */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
               <div>
-                <label className="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
-                  This Week (Active)
-                </label>
+                <label className="block text-[11px] text-[#8E8E98] mb-1">{t.scan.activeScan}</label>
                 <select
                   value={currentScan.id}
                   onChange={(e) => setSelectedId(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg bg-[#090D14] border border-[#2EE6A6]/35 text-xs text-white focus:outline-none"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#2A2A32] text-xs text-white focus:outline-none"
                 >
                   {scans.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -443,15 +423,13 @@ export default function FaceScanView({
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">
-                  Compare Against (Low Color)
-                </label>
+                <label className="block text-[11px] text-[#8E8E98] mb-1">{t.scan.compareScan}</label>
                 <select
                   value={previousScan?.id || ''}
                   onChange={(e) => setCompareId(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg bg-[#090D14] border border-white/10 text-xs text-slate-300 focus:outline-none"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#2A2A32] text-xs text-[#D4D4D8] focus:outline-none"
                 >
-                  <option value="">None (Single Scan)</option>
+                  <option value="">{t.scan.noneSingle}</option>
                   {scans
                     .filter((s) => s.id !== currentScan.id)
                     .map((s) => (
@@ -468,32 +446,26 @@ export default function FaceScanView({
               previousScores={previousScan?.scores || null}
               potentialScores={currentScan.potentialScores}
               showPotential={showPotential}
+              lang={lang}
             />
           </div>
 
-          {/* RIGHT: Overall Rating, Achievable Potential & Visual Preview */}
           <div className="lg:col-span-5 space-y-4">
-            {/* Overall + Potential KPI Card */}
-            <div className="glass-card rounded-2xl p-4 sm:p-5">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#090D14] border border-white/8 p-3.5">
-                  <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                    Overall Score
-                  </span>
-                  <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-4xl font-extrabold text-white font-mono-num">
+            {/* Scoreboard */}
+            <div className="surface rounded-2xl p-5">
+              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-[#24242A]">
+                <div>
+                  <span className="text-xs text-[#8E8E98]">{t.scan.overallScore}</span>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-4xl font-bold text-white font-mono-num">
                       {currentScan.overall.toFixed(1)}
                     </span>
-                    <span className="text-xs text-slate-500 font-mono-num">/10</span>
+                    <span className="text-xs text-[#71717A] font-mono-num">/10</span>
                   </div>
                   {overallDelta != null && (
                     <div
-                      className={`mt-1.5 inline-flex items-center gap-1 text-xs font-semibold font-mono-num px-2 py-0.5 rounded-md ${
-                        overallDelta > 0
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : overallDelta < 0
-                          ? 'bg-amber-500/15 text-amber-300'
-                          : 'bg-white/5 text-slate-400'
+                      className={`mt-1 inline-flex items-center gap-1 text-xs font-mono-num font-medium ${
+                        overallDelta >= 0 ? 'text-[#34D399]' : 'text-[#E5A95E]'
                       }`}
                     >
                       {overallDelta >= 0 ? (
@@ -501,192 +473,174 @@ export default function FaceScanView({
                       ) : (
                         <TrendingDown className="w-3.5 h-3.5" />
                       )}
-                      {overallDelta > 0 ? `+${overallDelta}` : overallDelta} vs prev
+                      {overallDelta > 0 ? `+${overallDelta}` : overallDelta} {t.dashboard.vsLastWk}
                     </div>
                   )}
                 </div>
 
-                <div className="rounded-xl bg-gradient-to-br from-[#231C11] to-[#0D111A] border border-[#D6B26E]/35 p-3.5">
-                  <span className="text-[10px] uppercase tracking-wider text-[#D6B26E] font-semibold flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" /> Real Potential
-                  </span>
-                  <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-4xl font-extrabold text-[#F5DFAF] font-mono-num">
+                <div className="border-l border-[#24242A] pl-4">
+                  <span className="text-xs text-[#8E8E98]">{t.scan.potentialScore}</span>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-4xl font-bold text-[#E4E4E7] font-mono-num">
                       {currentScan.potential.toFixed(1)}
                     </span>
-                    <span className="text-xs text-[#D6B26E]/70 font-mono-num">/10</span>
+                    <span className="text-xs text-[#71717A] font-mono-num">/10</span>
                   </div>
-                  <div className="mt-1.5 text-[11px] text-[#E6CB94]/90 font-medium">
-                    +{(currentScan.potential - currentScan.overall).toFixed(1)} pts controllable upside
+                  <div className="mt-1 text-xs text-[#E5A95E]">
+                    {t.scan.upside((currentScan.potential - currentScan.overall).toFixed(1))}
                   </div>
                 </div>
               </div>
 
-              {/* Raw Biometric Readouts when scanned via camera/photo */}
               {currentScan.metricsRaw && (
-                <div className="grid grid-cols-3 gap-2 mt-3">
-                  <div className="rounded-lg bg-white/[0.03] px-2.5 py-2 text-center">
-                    <div className="text-[10px] text-slate-400">Symmetry</div>
-                    <div className="text-sm font-bold text-[#2EE6A6] font-mono-num">
+                <div className="grid grid-cols-3 gap-2 py-3.5 border-b border-[#24242A] text-center">
+                  <div>
+                    <div className="text-[11px] text-[#8E8E98]">{t.scan.symmetry}</div>
+                    <div className="text-sm font-semibold text-white font-mono-num mt-0.5">
                       {currentScan.metricsRaw.symmetryPct}%
                     </div>
                   </div>
-                  <div className="rounded-lg bg-white/[0.03] px-2.5 py-2 text-center">
-                    <div className="text-[10px] text-slate-400">Eye Rest</div>
-                    <div className="text-sm font-bold text-sky-300 font-mono-num">
+                  <div className="border-x border-[#24242A]">
+                    <div className="text-[11px] text-[#8E8E98]">{t.scan.eyeRest}</div>
+                    <div className="text-sm font-semibold text-white font-mono-num mt-0.5">
                       {currentScan.metricsRaw.restPercent}%
                     </div>
                   </div>
-                  <div className="rounded-lg bg-white/[0.03] px-2.5 py-2 text-center">
-                    <div className="text-[10px] text-slate-400">Jaw Ratio</div>
-                    <div className="text-sm font-bold text-[#D6B26E] font-mono-num">
+                  <div>
+                    <div className="text-[11px] text-[#8E8E98]">{t.scan.jawRatio}</div>
+                    <div className="text-sm font-semibold text-white font-mono-num mt-0.5">
                       {currentScan.metricsRaw.jawToCheek}%
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Key Insights */}
-              <div className="mt-4 space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Biometric Findings
-                </h4>
+              <div className="mt-3.5 space-y-2">
+                <div className="text-xs font-medium text-[#9898A3]">{t.scan.findings}</div>
                 {(currentScan.insights || []).map((line, i) => (
-                  <div
+                  <p
                     key={i}
-                    className="text-xs text-slate-300 bg-white/[0.03] border border-white/[0.06] rounded-lg px-3 py-2 leading-relaxed"
+                    className="text-xs text-[#D4D4D8] leading-relaxed pl-3 border-l-2 border-[#2E2E36]"
                   >
                     {line}
-                  </div>
+                  </p>
                 ))}
               </div>
             </div>
 
-            {/* Mesh Overlay OR Achievable Potential Target Card */}
-            <div className="glass-card rounded-2xl p-4">
+            {/* Visual Preview */}
+            <div className="surface rounded-2xl p-4">
               <div className="flex items-center justify-between mb-2.5 gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#D6B26E] flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5" />
-                  {liveOverlay ? 'Your 68-Point Biometric Scan' : 'Your Realistic Potential Target'}
+                <span className="text-xs font-medium text-[#D4D4D8]">
+                  {liveOverlay ? t.scan.meshTitle : t.scan.targetTitle}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   {onOpenScanModal && (
                     <button
                       onClick={onOpenScanModal}
-                      className="text-[11px] font-semibold text-[#2EE6A6] hover:underline cursor-pointer"
+                      className="text-xs text-white hover:underline cursor-pointer"
                     >
-                      New Photo
+                      {t.scan.newPhoto}
                     </button>
                   )}
                   {liveOverlay && (
                     <button
                       onClick={() => setLiveOverlay(null)}
-                      className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                      className="text-xs text-[#8E8E98] hover:text-white cursor-pointer"
                     >
-                      Potential View
+                      {t.scan.showTarget}
                     </button>
                   )}
                 </div>
               </div>
-              <div className="relative rounded-xl overflow-hidden border border-white/10 bg-black aspect-[4/3]">
+              <div className="relative rounded-xl overflow-hidden border border-[#24242A] bg-black aspect-[4/3]">
                 <img
                   src={liveOverlay || currentScan.thumbnailDataUrl || RUKSHAN_PROFILE.potentialImage}
-                  alt={liveOverlay ? '68-point facial landmark scan' : 'Rukshan realistic potential target'}
+                  alt={liveOverlay ? 'Facial landmark scan' : 'Target reference'}
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute bottom-2 left-2 right-2 bg-black/75 backdrop-blur-sm rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200">
-                  {liveOverlay
-                    ? '68 neural landmarks mapped locally — jawline, symmetry axis, eye tilt & skin zones.'
-                    : 'Same real bone structure — upgraded purely via tapered curls, flat 3–4mm goatee, 7h+ sleep, matte skin & shoulders.'}
-                </div>
               </div>
+              <p className="text-[11px] text-[#8E8E98] mt-2 leading-relaxed">
+                {liveOverlay ? t.scan.meshCaption : t.scan.targetCaption}
+              </p>
             </div>
           </div>
         </div>
       )}
 
-      {/* Auto-Generated Face-Specific Routine Card */}
+      {/* Custom Routine Generated For This Face */}
       {currentScan && generatedPreview && (
-        <div className="glass-card-gold rounded-2xl p-4 sm:p-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="surface rounded-2xl p-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#24242A]">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] uppercase tracking-[0.16em] text-[#D6B26E] font-bold flex items-center gap-1.5">
-                  <Wand2 className="w-3.5 h-3.5" /> Auto-Built Routine For This Face
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-semibold text-white">
+                  {generatedPreview.planMeta.headline}
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                    isActivePlan
+                      ? 'bg-[#34D399]/15 text-[#34D399]'
+                      : 'bg-[#1F1F24] text-[#9898A3]'
+                  }`}
+                >
+                  {isActivePlan && <Check className="w-3 h-3" />}
+                  {isActivePlan ? t.scan.routineActiveBadge : t.scan.routinePreviewBadge}
                 </span>
-                {isActivePlan ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-bold">
-                    <CheckCircle2 className="w-3 h-3" /> Active in Routine Tab
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-200 text-[10px] font-bold">
-                    Preview Only
-                  </span>
-                )}
               </div>
-              <h3 className="text-lg font-bold text-white mt-1">
-                {generatedPreview.planMeta.headline}
-              </h3>
-              <p className="text-xs text-slate-300/85 mt-0.5">
-                Every time you scan a face, APEX finds the 3 lowest-scoring areas and upgrades your timed daily schedule &amp; alerts to fix them first.
-              </p>
+              <p className="text-xs text-[#8E8E98] mt-0.5">{t.scan.routineSub}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {!isActivePlan && (
                 <button
                   onClick={() => onApplyRoutineForScan?.(currentScan)}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#D6B26E] hover:bg-[#E2C285] text-[#090C11] font-bold text-xs cursor-pointer transition"
+                  className="px-3.5 py-2 rounded-xl bg-[#1D1D22] hover:bg-[#26262E] border border-[#2E2E36] text-white font-medium text-xs cursor-pointer transition"
                 >
-                  <Wand2 className="w-3.5 h-3.5" /> Use This Face’s Routine
+                  {t.scan.applyRoutineBtn}
                 </button>
               )}
               <button
                 onClick={onGoToRoutine}
-                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2EE6A6] hover:bg-emerald-300 text-[#07090D] font-bold text-xs cursor-pointer transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] font-semibold text-xs cursor-pointer transition"
               >
-                Open My Custom Routine <ArrowRight className="w-3.5 h-3.5" />
+                {t.scan.openRoutineBtn} <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Top 3 Priority Targets detected on this face */}
+          {/* Top 3 Priority Fixes */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
             {generatedPreview.planMeta.topPriorities.map((p) => (
               <div
                 key={p.key}
-                className="rounded-xl bg-[#090D14]/90 border border-[#D6B26E]/30 p-3.5"
+                className="rounded-xl bg-[#1A1A1F] border border-[#26262E] p-3.5"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-2 py-0.5 rounded-md bg-[#D6B26E]/20 text-[#F5DFAF] text-[10px] font-bold uppercase tracking-wider">
-                    Priority #{p.rank}
-                  </span>
-                  <span className="font-mono-num text-xs font-bold text-white">
-                    {p.score.toFixed(1)}{' '}
-                    <span className="text-[#2EE6A6]">→ {p.target.toFixed(1)}</span>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#E5A95E] font-medium">{t.scan.priorityTag(p.rank)}</span>
+                  <span className="font-mono-num text-[#E4E4E7]">
+                    {p.score.toFixed(1)} → <span className="text-[#34D399]">{p.target.toFixed(1)}</span>
                   </span>
                 </div>
-                <div className="text-sm font-bold text-white mt-1.5">{p.label}</div>
-                <p className="text-[11px] text-slate-300/85 mt-1 leading-relaxed">
-                  {p.actionSummary}
-                </p>
+                <div className="text-sm font-semibold text-white mt-1.5">
+                  {t.metrics[p.key]?.label || p.label}
+                </div>
+                <p className="text-xs text-[#9898A3] mt-1 leading-relaxed">{p.actionSummary}</p>
               </div>
             ))}
           </div>
 
-          {/* Sample Top Tailored Routine Steps */}
-          <div className="mt-4 pt-3.5 border-t border-white/10">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <span className="text-[11px] uppercase tracking-wider font-bold text-slate-300">
-                Top Personalized Steps Added To Your Schedule
-              </span>
-              <span className="text-[11px] text-slate-400">
-                Strengths on maintain mode:{' '}
-                <strong className="text-[#2EE6A6]">
+          {/* Top tailored daily steps */}
+          <div className="mt-4 pt-4 border-t border-[#24242A]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
+              <span className="font-medium text-[#D4D4D8]">{t.scan.topStepsHeading}</span>
+              <span className="text-[#8E8E98]">
+                {t.scan.strengthsLabel}{' '}
+                <span className="text-[#E4E4E7]">
                   {generatedPreview.planMeta.strengths
-                    .map((s) => `${s.label} (${s.score.toFixed(1)})`)
-                    .join(' • ')}
-                </strong>
+                    .map((s) => `${t.metrics[s.key]?.label || s.label} (${s.score.toFixed(1)})`)
+                    .join(' · ')}
+                </span>
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -696,15 +650,15 @@ export default function FaceScanView({
                 .map((step) => (
                   <div
                     key={step.id}
-                    className="rounded-xl bg-black/45 border border-white/[0.08] p-3 flex items-start gap-2.5"
+                    className="rounded-xl bg-[#111114] border border-[#222228] p-3 flex items-start gap-2.5"
                   >
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2EE6A6]/15 text-[#2EE6A6] font-mono-num text-[10px] font-bold shrink-0 mt-0.5">
-                      <Clock className="w-3 h-3" /> {step.time}
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1C1C21] font-mono-num text-[11px] text-[#E4E4E7] shrink-0 mt-0.5">
+                      <Clock className="w-3 h-3 text-[#8E8E98]" /> {step.time}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white">{step.title}</div>
+                      <div className="text-xs font-semibold text-white">{step.title}</div>
                       {step.whyForThisFace && (
-                        <div className="text-[11px] text-[#E6CB94]/90 mt-0.5 leading-snug">
+                        <div className="text-[11px] text-[#9898A3] mt-0.5 leading-snug">
                           {step.whyForThisFace}
                         </div>
                       )}
@@ -716,63 +670,55 @@ export default function FaceScanView({
         </div>
       )}
 
-      {/* Detailed Feature-by-Feature Score Breakdown */}
+      {/* Feature Breakdown */}
       {currentScan && (
-        <div className="glass-card rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-3.5">
-            <div>
-              <h3 className="text-base font-bold text-white">Every Feature Rated — Weekly Change</h3>
-              <p className="text-xs text-slate-400">
-                Exact scores across Eyes, Jawline, Hair, Cheeks, Nose, Lips &amp; Symmetry
-              </p>
-            </div>
-          </div>
-
+        <div className="surface rounded-2xl p-5">
+          <h2 className="text-sm font-semibold text-white mb-3.5">{t.scan.breakdownTitle}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {METRIC_KEYS.map((m) => {
               const now = currentScan.scores[m.key];
               const prev = previousScan?.scores?.[m.key];
               const pot = currentScan.potentialScores?.[m.key] ?? 8.5;
               const delta = prev != null ? +(now - prev).toFixed(1) : null;
+              const meta = t.metrics[m.key] || m;
               return (
                 <div
                   key={m.key}
-                  className="rounded-xl bg-[#090D14] border border-white/[0.07] p-3.5 flex flex-col justify-between"
+                  className="rounded-xl bg-[#111114] border border-[#222228] p-3.5 flex flex-col justify-between"
                 >
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-xs font-bold text-white">{m.label}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">{m.focus}</div>
+                      <div className="text-xs font-semibold text-white">{meta.label}</div>
+                      <div className="text-[11px] text-[#8E8E98] mt-0.5">{meta.focus}</div>
                     </div>
-                    <div className="text-right font-mono-num">
-                      <div className="text-lg font-extrabold text-white">{now.toFixed(1)}</div>
+                    <div className="text-right font-mono-num shrink-0">
+                      <div className="text-lg font-bold text-white">{now.toFixed(1)}</div>
                       {delta != null && (
                         <div
-                          className={`text-[11px] font-semibold ${
-                            delta > 0 ? 'text-emerald-400' : delta < 0 ? 'text-amber-400' : 'text-slate-500'
+                          className={`text-[11px] font-medium ${
+                            delta > 0 ? 'text-[#34D399]' : delta < 0 ? 'text-[#E5A95E]' : 'text-[#71717A]'
                           }`}
                         >
-                          {delta > 0 ? `+${delta} ↑` : delta < 0 ? `${delta} ↓` : '0.0'}
+                          {delta > 0 ? `+${delta}` : delta}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Dual progress bar: current (emerald) inside potential (gold marker) */}
                   <div className="mt-3">
-                    <div className="relative h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                    <div className="relative h-1.5 rounded-full bg-[#24242A] overflow-hidden">
                       <div
-                        className="absolute inset-y-0 left-0 bg-[#D6B26E]/25 rounded-full"
+                        className="absolute inset-y-0 left-0 bg-[#E5A95E]/30 rounded-full"
                         style={{ width: `${pot * 10}%` }}
                       />
                       <div
-                        className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#2EE6A6] to-[#38BDF8] rounded-full transition-all duration-500"
+                        className="absolute inset-y-0 left-0 bg-[#34D399] rounded-full transition-all duration-300"
                         style={{ width: `${now * 10}%` }}
                       />
                     </div>
-                    <div className="flex justify-between text-[10px] text-slate-500 font-mono-num mt-1">
-                      <span>{prev != null ? `Last wk: ${prev.toFixed(1)}` : 'Baseline'}</span>
-                      <span className="text-[#D6B26E]">Target: {pot.toFixed(1)}</span>
+                    <div className="flex justify-between text-[10px] text-[#71717A] font-mono-num mt-1.5">
+                      <span>{prev != null ? `${t.scan.lastWk} ${prev.toFixed(1)}` : t.scan.baseline}</span>
+                      <span>{t.scan.target} {pot.toFixed(1)}</span>
                     </div>
                   </div>
                 </div>
@@ -782,50 +728,53 @@ export default function FaceScanView({
         </div>
       )}
 
-      {/* Scan History Strip */}
-      <div className="glass-card rounded-2xl p-4 sm:p-5">
-        <h3 className="text-sm font-bold text-white mb-3">Saved Weekly Scan History ({scans.length})</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {[...scans].reverse().map((s) => (
-            <div
-              key={s.id}
-              onClick={() => {
-                setSelectedId(s.id);
-                setLiveOverlay(null);
-              }}
-              className={`rounded-xl p-3 border transition cursor-pointer flex items-center gap-3 ${
-                s.id === currentScan?.id
-                  ? 'bg-[#141C28] border-[#2EE6A6]/50'
-                  : 'bg-[#090D14] border-white/[0.07] hover:border-white/20'
-              }`}
-            >
-              <div className="w-12 h-12 rounded-lg overflow-hidden bg-white/5 shrink-0 flex items-center justify-center border border-white/10">
-                {s.thumbnailDataUrl ? (
-                  <img src={s.thumbnailDataUrl} alt={s.label} className="w-full h-full object-cover" />
-                ) : (
-                  <ScanFace className="w-5 h-5 text-[#D6B26E]" />
+      {/* Scan History */}
+      <div className="surface rounded-2xl p-5">
+        <h2 className="text-sm font-semibold text-white mb-3">
+          {t.scan.historyTitle} ({scans.length})
+        </h2>
+        <div className="divide-y divide-[#222228]">
+          {[...scans].reverse().map((s) => {
+            const active = s.id === currentScan?.id;
+            return (
+              <div
+                key={s.id}
+                onClick={() => {
+                  setSelectedId(s.id);
+                  setLiveOverlay(null);
+                }}
+                className={`py-2.5 px-2 -mx-2 rounded-xl transition cursor-pointer flex items-center gap-3 ${
+                  active ? 'bg-[#1D1D22]' : 'hover:bg-[#19191E]'
+                }`}
+              >
+                <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#1F1F24] shrink-0 flex items-center justify-center border border-[#2B2B33]">
+                  {s.thumbnailDataUrl ? (
+                    <img src={s.thumbnailDataUrl} alt={s.label} className="w-full h-full object-cover" />
+                  ) : (
+                    <Camera className="w-4 h-4 text-[#71717A]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-white truncate">{s.label}</div>
+                  <div className="text-[11px] text-[#8E8E98] font-mono-num">
+                    {s.date} · <span className="text-[#34D399] font-semibold">{s.overall.toFixed(1)}/10</span>
+                  </div>
+                </div>
+                {scans.length > 1 && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteScan(s.id);
+                    }}
+                    title="Delete scan"
+                    className="p-1.5 rounded-lg text-[#71717A] hover:text-[#F87171] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 )}
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold text-white truncate">{s.label}</div>
-                <div className="text-[11px] text-slate-400 font-mono-num">
-                  {s.date} • Overall <span className="text-[#2EE6A6] font-bold">{s.overall.toFixed(1)}</span>
-                </div>
-              </div>
-              {scans.length > 1 && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteScan(s.id);
-                  }}
-                  title="Delete scan"
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

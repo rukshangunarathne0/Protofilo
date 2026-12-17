@@ -2,20 +2,25 @@
 
 @layer base {
   :root {
-    --bg-root: #07090D;
-    --bg-card: #0E1219;
-    --bg-elevated: #151B25;
-    --border-subtle: rgba(255, 255, 255, 0.08);
-    --gold: #D6B26E;
-    --cyan: #2EE6A6;
-    --sky: #38BDF8;
+    --bg-canvas: #0B0B0D;
+    --bg-surface: #141417;
+    --bg-subtle: #1B1B20;
+    --border-line: #25252B;
+    --text-primary: #F4F4F5;
+    --text-muted: #9898A3;
   }
 
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background-color: var(--bg-root);
-    color: #F2F4F8;
+    font-family: 'Inter', 'Noto Sans Sinhala', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html[lang="si"] body {
+    font-family: 'Noto Sans Sinhala', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.55;
   }
 
   .font-mono-num {
@@ -24,40 +29,38 @@
   }
 }
 
-.glass-card {
-  background: linear-gradient(180deg, rgba(19, 24, 34, 0.92) 0%, rgba(12, 16, 23, 0.96) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+/* Clean matte product surfaces — zero fake glassmorphism or neon glow */
+.surface {
+  background-color: #141417;
+  border: 1px solid #24242A;
 }
 
-.glass-card-gold {
-  background: linear-gradient(160deg, rgba(30, 26, 18, 0.85) 0%, rgba(13, 16, 23, 0.97) 65%);
-  border: 1px solid rgba(214, 178, 110, 0.28);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(214, 178, 110, 0.14);
+.surface-inset {
+  background-color: #1A1A1F;
+  border: 1px solid #26262E;
 }
 
-@keyframes scanSweep {
-  0% { transform: translateY(-100%); opacity: 0.15; }
-  50% { opacity: 0.95; }
-  100% { transform: translateY(1000%); opacity: 0.15; }
+@keyframes scanLine {
+  0% { transform: translateY(0%); opacity: 0.4; }
+  50% { opacity: 1; }
+  100% { transform: translateY(1200%); opacity: 0.4; }
 }
 
-.animate-scan-sweep {
-  animation: scanSweep 2.1s ease-in-out infinite;
+.animate-scan-line {
+  animation: scanLine 2s ease-in-out infinite;
 }
 
-/* Custom sleek scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #07090D;
+  background: #0B0B0D;
 }
 ::-webkit-scrollbar-thumb {
-  background: #222B3A;
+  background: #27272F;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #3A3A46;
 }
