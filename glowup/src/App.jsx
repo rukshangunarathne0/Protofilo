@@ -22,17 +22,68 @@ import {
 } from './data/rukshanProfile';
 import { fireRoutineNotification } from './utils/notifications';
 import { generateRoutineForScan, relocalizeRoutinesForLanguage } from './utils/routineGenerator';
+import { computeOverallBody } from './utils/bodyAnalyzer';
 import { getT } from './i18n/translations';
 
-const STORAGE_KEY = 'apex_rukshan_os_v1';
+const DEVICE_OWNER_KEY = 'apex_device_owner_v2';
+const STORAGE_KEY_PUBLIC = 'apex_user_os_v2';
+const STORAGE_KEY_RUKSHAN = 'apex_rukshan_private_v2';
+
+const PUBLIC_DEFAULT_PROFILE = {
+  name: 'You',
+  weightKg: 65,
+  targetWeightKg: 70,
+  height: `5'9"`,
+  waterTargetMl: 3000,
+  proteinTargetG: 110,
+  sugarLimitSpoons: 4,
+};
+
+const RUKSHAN_INITIAL_BODY_SNAPSHOTS = [
+  {
+    id: 'body-rukshan-dec07',
+    date: '2026-12-07',
+    label: 'Week 1 Baseline',
+    scores: { chest: 4.5, back: 4.4, shoulders: 4.3, arms: 4.5, core: 4.8, legs: 4.9 },
+    overall: computeOverallBody({ chest: 4.5, back: 4.4, shoulders: 4.3, arms: 4.5, core: 4.8, legs: 4.9 }),
+  },
+  {
+    id: 'body-rukshan-dec14',
+    date: '2026-12-14',
+    label: 'Session 4 — Heavy Consolidation',
+    scores: { chest: 5.7, back: 5.6, shoulders: 5.5, arms: 5.8, core: 5.3, legs: 5.1 },
+    overall: computeOverallBody({ chest: 5.7, back: 5.6, shoulders: 5.5, arms: 5.8, core: 5.3, legs: 5.1 }),
+  },
+];
+
+function detectDeviceOwner() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const param = params.get('device');
+    if (param === 'rukshan') {
+      localStorage.setItem(DEVICE_OWNER_KEY, 'rukshan');
+      // Strip private query param immediately so copying the browser link shares the clean public URL
+      window.history.replaceState({}, '', window.location.pathname);
+      return true;
+    }
+    if (param === 'guest' || param === 'public') {
+      localStorage.removeItem(DEVICE_OWNER_KEY);
+      window.history.replaceState({}, '', window.location.pathname);
+      return false;
+    }
+    return localStorage.getItem(DEVICE_OWNER_KEY) === 'rukshan';
+  } catch {
+    return false;
+  }
+}
 
 function todayKey() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function loadState() {
+function loadState(key) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw);
   } catch {
@@ -40,23 +91,27 @@ function loadState() {
   }
 }
 
-const DEFAULT_DAILY = {
-  completedRoutineIds: [],
-  fuel: {
-    waterMl: 500,
-    sugarSpoons: 0,
-    proteinLog: [{ id: 'init-bf', name: 'Bread-Egg-Cheese Toast (1 egg)', protein: 11 }],
-  },
-  diary: {
-    wokeOnTime: false,
-    officeByNine: false,
-    workoutDone: false,
-    rsdOrLearning: false,
-    phoneAway: false,
-    sleepHours: '7.0',
-    tomorrowWin: '',
-  },
-};
+function makeDefaultDaily(isRukshan) {
+  return {
+    completedRoutineIds: [],
+    fuel: {
+      waterMl: isRukshan ? 500 : 0,
+      sugarSpoons: 0,
+      proteinLog: isRukshan
+        ? [{ id: 'init-bf', name: 'Bread-Egg-Cheese Toast (1 egg)', protein: 11 }]
+        : [],
+    },
+    diary: {
+      wokeOnTime: false,
+      officeByNine: false,
+      workoutDone: false,
+      rsdOrLearning: false,
+      phoneAway: false,
+      sleepHours: '7.0',
+      tomorrowWin: '',
+    },
+  };
+}
 
 const NAV_ITEMS = [
   { id: 'dashboard', icon: Home },
@@ -93,17 +148,35 @@ function LanguageSwitch({ lang, onToggle }) {
 }
 
 export default function App() {
-  const saved = useRef(loadState()).current;
+  const isRukshanDevice = useRef(detectDeviceOwner()).current;
+  const storageKey = isRukshanDevice ? STORAGE_KEY_RUKSHAN : STORAGE_KEY_PUBLIC;
+  const saved = useRef(loadState(storageKey)).current;
   const dateStr = todayKey();
 
   const [tab, setTab] = useState('dashboard');
   const [lang, setLang] = useState(() => (saved?.lang === 'si' ? 'si' : 'en'));
-  const [scans, setScans] = useState(() => saved?.scans || INITIAL_SCANS);
+  const [userProfile, setUserProfile] = useState(() => {
+    if (saved?.userProfile) return saved.userProfile;
+    return isRukshanDevice ? RUKSHAN_PROFILE : PUBLIC_DEFAULT_PROFILE;
+  });
+
+  // Rukshan's device gets his personal baselines; shared visitors start 100% fresh & private!
+  const [scans, setScans] = useState(() => {
+    if (Array.isArray(saved?.scans)) return saved.scans;
+    return isRukshanDevice
+      ? INITIAL_SCANS.map((s) => ({ ...s, faceShape: 'diamond' }))
+      : [];
+  });
 
   const initialRoutineBundle = useRef(null);
   if (!initialRoutineBundle.current) {
-    const latestInitial = (saved?.scans || INITIAL_SCANS).slice(-1)[0];
     const startLang = saved?.lang === 'si' ? 'si' : 'en';
+    const startScans = Array.isArray(saved?.scans)
+      ? saved.scans
+      : isRukshanDevice
+      ? INITIAL_SCANS
+      : [];
+    const latestInitial = startScans.length > 0 ? startScans[startScans.length - 1] : null;
     if (saved && saved.routinePlanMeta !== undefined && Array.isArray(saved.routines)) {
       initialRoutineBundle.current = {
         routines: saved.routines,
@@ -124,9 +197,22 @@ export default function App() {
     () => initialRoutineBundle.current.planMeta
   );
   const [routines, setRoutines] = useState(() => initialRoutineBundle.current.routines);
-  const [sessions, setSessions] = useState(() => saved?.sessions || INITIAL_WORKOUT_SESSIONS);
+
+  const [sessions, setSessions] = useState(() => {
+    if (Array.isArray(saved?.sessions)) return saved.sessions;
+    return isRukshanDevice ? INITIAL_WORKOUT_SESSIONS : [];
+  });
+
+  const [bodySnapshots, setBodySnapshots] = useState(() => {
+    if (Array.isArray(saved?.bodySnapshots)) return saved.bodySnapshots;
+    return isRukshanDevice ? RUKSHAN_INITIAL_BODY_SNAPSHOTS : [];
+  });
+
+  const [customPlan, setCustomPlan] = useState(() => saved?.customPlan || null);
   const [plancheLadder, setPlancheLadder] = useState(() => saved?.plancheLadder || PLANCHE_LADDER);
-  const [dailyMap, setDailyMap] = useState(() => saved?.dailyMap || { [dateStr]: DEFAULT_DAILY });
+  const [dailyMap, setDailyMap] = useState(
+    () => saved?.dailyMap || { [dateStr]: makeDefaultDaily(isRukshanDevice) }
+  );
   const [banner, setBanner] = useState(null);
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [pendingScanRequest, setPendingScanRequest] = useState(null);
@@ -175,8 +261,8 @@ export default function App() {
         .join(' & ');
       setBanner(
         lang === 'si'
-          ? `මෙම මුහුණට ගැලපෙන දිනචර්යාව සැකසුවා — ප්‍රධාන අවධානය: ${focusNames}.`
-          : `Routine updated for this face — top priorities: ${focusNames}.`
+          ? `මෙම මුහුණට ගැලපෙන දිනචර්යාව සහ කොණ්ඩා විලාසිතා සැකසුවා — ප්‍රධාන අවධානය: ${focusNames}.`
+          : `Routine & hairstyle guide ready for this face — top focus: ${focusNames}.`
       );
     }
     return generated;
@@ -187,17 +273,15 @@ export default function App() {
     setRoutines([...DEFAULT_ROUTINES, ...customOnly]);
     setRoutinePlanMeta(null);
     setBanner(
-      lang === 'si'
-        ? 'සාමාන්‍ය දිනචර්යාව නැවත සැකසුවා.'
-        : 'Restored standard baseline routine.'
+      lang === 'si' ? 'සාමාන්‍ය දිනචර්යාව නැවත සැකසුවා.' : 'Restored standard baseline routine.'
     );
   };
 
-  const todayData = dailyMap[dateStr] || DEFAULT_DAILY;
+  const todayData = dailyMap[dateStr] || makeDefaultDaily(isRukshanDevice);
 
   const updateToday = (updater) => {
     setDailyMap((prev) => {
-      const cur = prev[dateStr] || DEFAULT_DAILY;
+      const cur = prev[dateStr] || makeDefaultDaily(isRukshanDevice);
       const next = typeof updater === 'function' ? updater(cur) : { ...cur, ...updater };
       return { ...prev, [dateStr]: next };
     });
@@ -230,13 +314,36 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ lang, scans, routines, routinePlanMeta, sessions, plancheLadder, dailyMap })
+        storageKey,
+        JSON.stringify({
+          lang,
+          userProfile,
+          scans,
+          routines,
+          routinePlanMeta,
+          sessions,
+          bodySnapshots,
+          customPlan,
+          plancheLadder,
+          dailyMap,
+        })
       );
     } catch {
       // ignore quota edge-case
     }
-  }, [lang, scans, routines, routinePlanMeta, sessions, plancheLadder, dailyMap]);
+  }, [
+    storageKey,
+    lang,
+    userProfile,
+    scans,
+    routines,
+    routinePlanMeta,
+    sessions,
+    bodySnapshots,
+    customPlan,
+    plancheLadder,
+    dailyMap,
+  ]);
 
   useEffect(() => {
     const checkAlerts = () => {
@@ -264,8 +371,45 @@ export default function App() {
 
   const showToast = (msg) => setBanner(msg);
 
+  const handleSaveEvaluatedSession = (evaluated) => {
+    setSessions((prev) => [...prev, evaluated.annotatedSession]);
+    if (evaluated.newBodySnapshot) {
+      setBodySnapshots((prev) => [...prev, evaluated.newBodySnapshot]);
+    }
+    setDiary((d) => ({
+      ...d,
+      workoutDone: true,
+      sleepHours: String(evaluated.annotatedSession.sleepHours),
+    }));
+
+    if (evaluated.prs.length > 0) {
+      showToast(
+        lang === 'si'
+          ? `සුභ පැතුම්! අලුත් PR ${evaluated.prs.length} ක් බිඳ දැමුවා (ශරීරය +${evaluated.overallGain.toFixed(1)}).`
+          : `Congrats! New PR on ${evaluated.prs.map((p) => p.exercise).join(', ')} (Body +${evaluated.overallGain.toFixed(1)}).`
+      );
+    } else {
+      showToast(
+        lang === 'si'
+          ? `"${evaluated.annotatedSession.title}" සුරැකුණා (ශරීරය +${evaluated.overallGain.toFixed(1)}).`
+          : `Saved "${evaluated.annotatedSession.title}" (Body +${evaluated.overallGain.toFixed(1)}).`
+      );
+    }
+  };
+
+  const handleApplyCustomPlan = ({ plan, initialSnapshot }) => {
+    setCustomPlan(plan);
+    setBodySnapshots((prev) => [...prev, initialSnapshot]);
+    showToast(
+      lang === 'si'
+        ? `ඔබේ ${plan.styleLabel} සැලසුම සහ ශරීර ලකුණු (${initialSnapshot.overall}/10) සෑදුවා!`
+        : `Custom ${plan.styleLabel} plan & body score (${initialSnapshot.overall}/10) created!`
+    );
+  };
+
   const handleCopyDailyReport = () => {
     const latest = scans[scans.length - 1];
+    const latestBody = bodySnapshots[bodySnapshots.length - 1];
     const latestWo = sessions[sessions.length - 1];
     const proteinTotal = (todayData.fuel.proteinLog || []).reduce((s, x) => s + (x.protein || 0), 0);
     const diaryScore = ['wokeOnTime', 'officeByNine', 'workoutDone', 'rsdOrLearning'].filter(
@@ -273,13 +417,16 @@ export default function App() {
     ).length;
 
     const text = [
-      `APEX Daily Report — ${dateStr} (${RUKSHAN_PROFILE.name})`,
-      `• Face Score: ${latest?.overall?.toFixed(1) ?? '—'}/10 (Eyes ${latest?.scores?.eyes}, Jaw ${latest?.scores?.jawline}, Hair ${latest?.scores?.hair}, Skin ${latest?.scores?.cheeks})`,
+      `APEX Daily Report — ${dateStr} (${userProfile.name})`,
+      latest
+        ? `• Face Score: ${latest.overall.toFixed(1)}/10 (Eyes ${latest.scores.eyes}, Jaw ${latest.scores.jawline}, Hair ${latest.scores.hair}, Skin ${latest.scores.cheeks})`
+        : '',
+      latestBody ? `• Body Score: ${latestBody.overall.toFixed(1)}/10` : '',
       `• Water: ${(todayData.fuel.waterMl / 1000).toFixed(2)}L / 3.0L`,
-      `• Protein: ${proteinTotal}g / ${RUKSHAN_PROFILE.proteinTargetG}g`,
-      `• Sugar Spoons: ${todayData.fuel.sugarSpoons} (target ≤${RUKSHAN_PROFILE.sugarLimitSpoons})`,
-      `• Sleep: ${todayData.diary.sleepHours}h | Phone away from bed: ${todayData.diary.phoneAway ? 'YES' : 'NO'}`,
-      `• Diary Score: ${diaryScore}/4 | Routine steps done: ${todayData.completedRoutineIds.length}`,
+      `• Protein: ${proteinTotal}g / ${userProfile.proteinTargetG || 110}g`,
+      `• Sugar Spoons: ${todayData.fuel.sugarSpoons}`,
+      `• Sleep: ${todayData.diary.sleepHours}h | Phone away: ${todayData.diary.phoneAway ? 'YES' : 'NO'}`,
+      `• Diary: ${diaryScore}/4 | Routine done: ${todayData.completedRoutineIds.length}`,
       latestWo
         ? `• Latest Workout (${latestWo.date}): ${latestWo.exercises
             .map((e) => `${e.name} ${e.weight !== 'BW' ? e.weight + ' ' : ''}[${e.sets}]`)
@@ -292,20 +439,35 @@ export default function App() {
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
-    showToast(
-      lang === 'si' ? 'අද දෛනික වාර්තාව copy කළා.' : 'Copied today’s daily report.'
-    );
+    showToast(lang === 'si' ? 'අද දෛනික වාර්තාව copy කළා.' : 'Copied today’s daily report.');
   };
 
   const handleExportBackup = () => {
     const blob = new Blob(
-      [JSON.stringify({ lang, scans, routines, routinePlanMeta, sessions, plancheLadder, dailyMap }, null, 2)],
+      [
+        JSON.stringify(
+          {
+            lang,
+            userProfile,
+            scans,
+            routines,
+            routinePlanMeta,
+            sessions,
+            bodySnapshots,
+            customPlan,
+            plancheLadder,
+            dailyMap,
+          },
+          null,
+          2
+        ),
+      ],
       { type: 'application/json' }
     );
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `APEX_Rukshan_Backup_${dateStr}.json`;
+    a.download = `APEX_Backup_${dateStr}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -319,10 +481,13 @@ export default function App() {
       return;
     }
     if (data.lang === 'en' || data.lang === 'si') setLang(data.lang);
+    if (data.userProfile) setUserProfile(data.userProfile);
     if (Array.isArray(data.scans)) setScans(data.scans);
     if (Array.isArray(data.routines)) setRoutines(data.routines);
     if (data.routinePlanMeta !== undefined) setRoutinePlanMeta(data.routinePlanMeta);
     if (Array.isArray(data.sessions)) setSessions(data.sessions);
+    if (Array.isArray(data.bodySnapshots)) setBodySnapshots(data.bodySnapshots);
+    if (data.customPlan !== undefined) setCustomPlan(data.customPlan);
     if (Array.isArray(data.plancheLadder)) setPlancheLadder(data.plancheLadder);
     if (data.dailyMap && typeof data.dailyMap === 'object') setDailyMap(data.dailyMap);
     showToast(lang === 'si' ? 'Backup දත්ත නැවත පූරණය විය.' : 'Backup restored.');
@@ -330,7 +495,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0B0B0D] text-[#F4F4F5] flex flex-col lg:flex-row">
-      {/* Desktop Sidebar — Clean matte, zero AI glow */}
+      {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 border-r border-[#222228] bg-[#0F0F12] sticky top-0 h-screen p-4 z-20">
         <div className="flex items-center justify-between px-2 py-1">
           <div>
@@ -369,19 +534,18 @@ export default function App() {
             <Camera className="w-3.5 h-3.5" />
             {t.dashboard.scanPhotoBtn}
           </button>
-          <div className="text-[11px] text-[#63636E] mt-3">
-            {RUKSHAN_PROFILE.name} · {RUKSHAN_PROFILE.location}
+          <div className="text-[11px] text-[#63636E] mt-3 truncate">
+            {userProfile.name} · {lang === 'si' ? 'පුද්ගලික උපාංග දත්ත' : 'Stored on this device'}
           </div>
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-8">
-        {/* Mobile Top Bar with compact EN | සිං switch */}
         <header className="lg:hidden sticky top-0 z-30 bg-[#0B0B0D]/95 backdrop-blur-sm border-b border-[#222228] px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-sm font-bold tracking-tight text-white">APEX</span>
-            <span className="text-xs text-[#63636E] truncate">{RUKSHAN_PROFILE.name}</span>
+            <span className="text-xs text-[#63636E] truncate">{userProfile.name}</span>
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitch lang={lang} onToggle={toggleLanguage} />
@@ -395,9 +559,8 @@ export default function App() {
           </div>
         </header>
 
-        {/* Clean Toast Banner */}
         {banner && (
-          <div className="mx-4 lg:mx-8 mt-4 rounded-xl bg-[#18181D] border border-[#2C2C35] px-4 py-3 flex items-start justify-between gap-3">
+          <div className="animate-toast-in mx-4 lg:mx-8 mt-4 rounded-xl bg-[#18181D] border border-[#2C2C35] px-4 py-3 flex items-start justify-between gap-3">
             <span className="text-xs text-[#E4E4E7] leading-relaxed">{banner}</span>
             <button
               onClick={() => setBanner(null)}
@@ -412,7 +575,11 @@ export default function App() {
         <main className="w-full max-w-5xl mx-auto px-4 lg:px-8 py-5">
           {tab === 'dashboard' && (
             <DashboardView
+              userProfile={userProfile}
+              onUpdateProfile={(patch) => setUserProfile((p) => ({ ...p, ...patch }))}
+              isRukshanDevice={isRukshanDevice}
               scans={scans}
+              bodySnapshots={bodySnapshots}
               routines={routines}
               routinePlanMeta={routinePlanMeta}
               completedIds={todayData.completedRoutineIds}
@@ -429,6 +596,7 @@ export default function App() {
           {tab === 'scan' && (
             <FaceScanView
               scans={scans}
+              isRukshanDevice={isRukshanDevice}
               routinePlanMeta={routinePlanMeta}
               pendingScanRequest={pendingScanRequest}
               onConsumePendingScan={() => setPendingScanRequest(null)}
@@ -462,19 +630,16 @@ export default function App() {
 
           {tab === 'workout' && (
             <WorkoutFuelView
+              userProfile={userProfile}
+              isRukshanDevice={isRukshanDevice}
               fuel={todayData.fuel}
               setFuel={setFuel}
               sessions={sessions}
-              onAddSession={(s) => {
-                setSessions((prev) => [...prev, s]);
-                setDiary((d) => ({ ...d, workoutDone: true, sleepHours: String(s.sleepHours) }));
-                showToast(
-                  lang === 'si'
-                    ? `"${s.title}" සුරැකුණා.`
-                    : `Saved "${s.title}".`
-                );
-              }}
+              onSaveEvaluatedSession={handleSaveEvaluatedSession}
               onDeleteSession={(id) => setSessions((prev) => prev.filter((s) => s.id !== id))}
+              bodySnapshots={bodySnapshots}
+              customPlan={customPlan}
+              onApplyCustomPlan={handleApplyCustomPlan}
               plancheLadder={plancheLadder}
               setPlancheLadder={setPlancheLadder}
               onCopyDailyReport={handleCopyDailyReport}
@@ -486,7 +651,6 @@ export default function App() {
         </main>
       </div>
 
-      {/* Global Take / Choose Photo Modal */}
       <ScanPhotoModal
         open={scanModalOpen}
         onClose={() => setScanModalOpen(false)}
@@ -495,7 +659,6 @@ export default function App() {
         lang={lang}
       />
 
-      {/* Mobile Bottom Tab Bar */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F0F12]/95 backdrop-blur-sm border-t border-[#222228] px-2 py-2 flex items-center justify-around">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;

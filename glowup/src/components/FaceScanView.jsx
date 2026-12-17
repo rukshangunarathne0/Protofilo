@@ -11,10 +11,16 @@ import {
   ArrowRight,
   Check,
   Clock,
+  Scissors,
 } from 'lucide-react';
 import RadarSpiderChart from './RadarSpiderChart';
-import { METRIC_KEYS, RUKSHAN_PROFILE } from '../data/rukshanProfile';
-import { analyzeFaceImage, ensureFaceModels } from '../utils/faceAnalyzer';
+import { METRIC_KEYS } from '../data/rukshanProfile';
+import {
+  analyzeFaceImage,
+  ensureFaceModels,
+  getFaceArchetype,
+  getHairstyleGuide,
+} from '../utils/faceAnalyzer';
 import { generateRoutineForScan } from '../utils/routineGenerator';
 import { getT } from '../i18n/translations';
 
@@ -25,6 +31,7 @@ function isMobileBrowser() {
 
 export default function FaceScanView({
   scans,
+  isRukshanDevice,
   routinePlanMeta,
   pendingScanRequest,
   onConsumePendingScan,
@@ -36,6 +43,7 @@ export default function FaceScanView({
   lang = 'en',
 }) {
   const t = getT(lang);
+  const si = lang === 'si';
   const [selectedId, setSelectedId] = useState(scans[scans.length - 1]?.id || null);
   const [compareId, setCompareId] = useState(scans.length > 1 ? scans[scans.length - 2]?.id : '');
   const [showPotential, setShowPotential] = useState(true);
@@ -75,7 +83,7 @@ export default function FaceScanView({
     }
   }, [scans, selectedId, compareId]);
 
-  const currentScan = scans.find((s) => s.id === selectedId) || scans[scans.length - 1];
+  const currentScan = scans.find((s) => s.id === selectedId) || scans[scans.length - 1] || null;
   const previousScan = scans.find((s) => s.id === compareId && s.id !== currentScan?.id) || null;
 
   const generatedPreview = useMemo(
@@ -83,6 +91,12 @@ export default function FaceScanView({
     [currentScan, lang]
   );
   const isActivePlan = Boolean(currentScan && routinePlanMeta?.scanId === currentScan.id);
+
+  const currentArchetype = currentScan ? getFaceArchetype(currentScan.overall, lang) : null;
+  const potentialArchetype = currentScan ? getFaceArchetype(currentScan.potential, lang) : null;
+  const hairGuide = currentScan
+    ? getHairstyleGuide(currentScan.faceShape || 'diamond', lang)
+    : null;
 
   const overallDelta =
     currentScan && previousScan ? +(currentScan.overall - previousScan.overall).toFixed(1) : null;
@@ -112,7 +126,7 @@ export default function FaceScanView({
       });
     } catch {
       setScanError(
-        lang === 'si'
+        si
           ? 'කැමරාවට අවසර නැත — "ගැලරියෙන් තෝරන්න" භාවිතා කරන්න.'
           : 'Camera permission blocked — choose a photo from your gallery instead.'
       );
@@ -127,7 +141,7 @@ export default function FaceScanView({
       const today = new Date().toISOString().slice(0, 10);
       const finalLabel =
         (customLabelOverride || scanLabel).trim() ||
-        (lang === 'si' ? `මුහුණු ස්කෑන් (${today})` : `Face Check-In (${today})`);
+        (si ? `මුහුණු ස්කෑන් (${today})` : `Face Check-In (${today})`);
       const newScan = {
         id: `scan-${Date.now()}`,
         date: today,
@@ -135,11 +149,13 @@ export default function FaceScanView({
         isSeeded: false,
         overall: result.overall,
         potential: result.potential,
+        faceShape: result.faceShape,
         scores: result.scores,
         potentialScores: result.potentialScores,
         insights: result.insights,
         metricsRaw: result.metricsRaw,
         thumbnailDataUrl: result.thumbnailDataUrl,
+        portraitDataUrl: result.portraitDataUrl,
       };
       setLiveOverlay(result.overlayDataUrl);
       const prevLatest = scans[scans.length - 1];
@@ -150,7 +166,7 @@ export default function FaceScanView({
     } catch (err) {
       setScanError(
         err?.message ||
-          (lang === 'si'
+          (si
             ? 'මුහුණ පැහැදිලිව හඳුනාගත නොහැකි විය. හොඳ ආලෝකයේ කෙළින් බලා ගත් ඡායාරූපයක් භාවිතා කරන්න.'
             : 'Could not detect a clear front face. Try even daylight facing straight ahead.')
       );
@@ -230,6 +246,11 @@ export default function FaceScanView({
     const diffDays = Math.floor((Date.now() - new Date(latestDate).getTime()) / (1000 * 60 * 60 * 24));
     daysToNextScan = Math.max(0, 7 - diffDays);
   }
+
+  const previewPhotoUrl =
+    liveOverlay ||
+    currentScan?.thumbnailDataUrl ||
+    (isRukshanDevice ? '/assets/potential.jpg' : null);
 
   return (
     <div className="space-y-4">
@@ -311,12 +332,15 @@ export default function FaceScanView({
                 ? t.scan.engineLoading
                 : t.scan.engineError}
             </span>
-            <span className="text-[#2E2E36]">|</span>
-            <span>{daysToNextScan === 0 ? t.scan.dueToday : t.scan.nextScanIn(daysToNextScan)}</span>
+            {scans.length > 0 && (
+              <>
+                <span className="text-[#2E2E36]">|</span>
+                <span>{daysToNextScan === 0 ? t.scan.dueToday : t.scan.nextScanIn(daysToNextScan)}</span>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Live Camera Viewfinder */}
         {cameraOpen && (
           <div className="mt-4 relative rounded-xl overflow-hidden bg-black border border-[#2E2E36] max-w-sm mx-auto">
             <video
@@ -342,7 +366,6 @@ export default function FaceScanView({
           </div>
         )}
 
-        {/* Scanning Progress */}
         {scanning && (
           <div className="mt-4 rounded-xl bg-[#111114] border border-[#2A2A32] p-5 text-center">
             {scanningPreviewUrl ? (
@@ -386,6 +409,20 @@ export default function FaceScanView({
         )}
       </div>
 
+      {/* Empty state for brand-new shared visitors */}
+      {!currentScan && !scanning && (
+        <div className="surface rounded-2xl p-8 text-center">
+          <h2 className="text-base font-semibold text-white">
+            {si ? 'ඔබේ පළමු මුහුණු ස්කෑන් එක ගන්න' : 'Take your first face scan'}
+          </h2>
+          <p className="text-xs text-[#8E8E98] mt-1.5 max-w-md mx-auto leading-relaxed">
+            {si
+              ? 'දිවා ආලෝකයේ කෙළින් බලා ඡායාරූපයක් ගන්න හෝ ගැලරියෙන් තෝරන්න — ඔබේ ලකුණු, මට්ටම (MTN / HTN / Chad / True Adam), මුහුණේ හැඩයට ගැලපෙන කොණ්ඩා විලාසිතා සහ දිනචර්යාව එසැණින් සෑදේ.'
+              : 'Snap or upload a front selfie in natural light to get your score, tier (MTN / HTN / Chad / True Adam), detected face shape + best hairstyles, and a tailored daily routine.'}
+          </p>
+        </div>
+      )}
+
       {/* Spider Chart + Scoreboard */}
       {currentScan && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -407,39 +444,41 @@ export default function FaceScanView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
-              <div>
-                <label className="block text-[11px] text-[#8E8E98] mb-1">{t.scan.activeScan}</label>
-                <select
-                  value={currentScan.id}
-                  onChange={(e) => setSelectedId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#2A2A32] text-xs text-white focus:outline-none"
-                >
-                  {scans.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label} — {s.overall.toFixed(1)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#8E8E98] mb-1">{t.scan.compareScan}</label>
-                <select
-                  value={previousScan?.id || ''}
-                  onChange={(e) => setCompareId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#2A2A32] text-xs text-[#D4D4D8] focus:outline-none"
-                >
-                  <option value="">{t.scan.noneSingle}</option>
-                  {scans
-                    .filter((s) => s.id !== currentScan.id)
-                    .map((s) => (
+            {scans.length > 1 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
+                <div>
+                  <label className="block text-[11px] text-[#8E8E98] mb-1">{t.scan.activeScan}</label>
+                  <select
+                    value={currentScan.id}
+                    onChange={(e) => setSelectedId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#2A2A32] text-xs text-white focus:outline-none"
+                  >
+                    {scans.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.label} — {s.overall.toFixed(1)}
                       </option>
                     ))}
-                </select>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#8E8E98] mb-1">{t.scan.compareScan}</label>
+                  <select
+                    value={previousScan?.id || ''}
+                    onChange={(e) => setCompareId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#2A2A32] text-xs text-[#D4D4D8] focus:outline-none"
+                  >
+                    <option value="">{t.scan.noneSingle}</option>
+                    {scans
+                      .filter((s) => s.id !== currentScan.id)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label} — {s.overall.toFixed(1)}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
-            </div>
+            )}
 
             <RadarSpiderChart
               currentScores={currentScan.scores}
@@ -451,8 +490,31 @@ export default function FaceScanView({
           </div>
 
           <div className="lg:col-span-5 space-y-4">
-            {/* Scoreboard */}
+            {/* Scoreboard + Face Archetype Tier */}
             <div className="surface rounded-2xl p-5">
+              {currentArchetype && (
+                <div className="flex items-center justify-between gap-2 pb-3.5 mb-3.5 border-b border-[#24242A]">
+                  <div>
+                    <div className="text-[11px] text-[#8E8E98]">
+                      {si ? 'වර්තමාන මට්ටම' : 'Current face tier'}
+                    </div>
+                    <div className="text-lg font-bold mt-0.5" style={{ color: currentArchetype.color }}>
+                      {currentArchetype.name}
+                    </div>
+                  </div>
+                  {potentialArchetype && (
+                    <div className="text-right">
+                      <div className="text-[11px] text-[#8E8E98]">
+                        {si ? 'Potential මට්ටම' : 'Potential tier'}
+                      </div>
+                      <div className="text-sm font-semibold text-[#E5A95E] mt-0.5">
+                        → {potentialArchetype.name}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-4 pb-4 border-b border-[#24242A]">
                 <div>
                   <span className="text-xs text-[#8E8E98]">{t.scan.overallScore}</span>
@@ -528,41 +590,85 @@ export default function FaceScanView({
               </div>
             </div>
 
-            {/* Visual Preview */}
-            <div className="surface rounded-2xl p-4">
-              <div className="flex items-center justify-between mb-2.5 gap-2">
-                <span className="text-xs font-medium text-[#D4D4D8]">
-                  {liveOverlay ? t.scan.meshTitle : t.scan.targetTitle}
-                </span>
-                <div className="flex items-center gap-3">
-                  {onOpenScanModal && (
-                    <button
-                      onClick={onOpenScanModal}
-                      className="text-xs text-white hover:underline cursor-pointer"
-                    >
-                      {t.scan.newPhoto}
-                    </button>
-                  )}
-                  {liveOverlay && (
-                    <button
-                      onClick={() => setLiveOverlay(null)}
-                      className="text-xs text-[#8E8E98] hover:text-white cursor-pointer"
-                    >
-                      {t.scan.showTarget}
-                    </button>
-                  )}
+            {previewPhotoUrl && (
+              <div className="surface rounded-2xl p-4">
+                <div className="flex items-center justify-between mb-2.5 gap-2">
+                  <span className="text-xs font-medium text-[#D4D4D8]">
+                    {liveOverlay || currentScan.thumbnailDataUrl ? t.scan.meshTitle : t.scan.targetTitle}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {onOpenScanModal && (
+                      <button
+                        onClick={onOpenScanModal}
+                        className="text-xs text-white hover:underline cursor-pointer"
+                      >
+                        {t.scan.newPhoto}
+                      </button>
+                    )}
+                    {liveOverlay && isRukshanDevice && (
+                      <button
+                        onClick={() => setLiveOverlay(null)}
+                        className="text-xs text-[#8E8E98] hover:text-white cursor-pointer"
+                      >
+                        {t.scan.showTarget}
+                      </button>
+                    )}
+                  </div>
                 </div>
+                <div className="relative rounded-xl overflow-hidden border border-[#24242A] bg-black aspect-[4/3]">
+                  <img
+                    src={previewPhotoUrl}
+                    alt="Face scan preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <p className="text-[11px] text-[#8E8E98] mt-2 leading-relaxed">
+                  {liveOverlay || currentScan.thumbnailDataUrl ? t.scan.meshCaption : t.scan.targetCaption}
+                </p>
               </div>
-              <div className="relative rounded-xl overflow-hidden border border-[#24242A] bg-black aspect-[4/3]">
-                <img
-                  src={liveOverlay || currentScan.thumbnailDataUrl || RUKSHAN_PROFILE.potentialImage}
-                  alt={liveOverlay ? 'Facial landmark scan' : 'Target reference'}
-                  className="w-full h-full object-cover"
-                />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* FACE SHAPE & RECOMMENDED HAIRSTYLES */}
+      {currentScan && hairGuide && (
+        <div className="surface rounded-2xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#24242A]">
+            <div>
+              <div className="flex items-center gap-2">
+                <Scissors className="w-4 h-4 text-[#E5A95E]" />
+                <h2 className="text-base font-semibold text-white">
+                  {si ? 'මුහුණේ හැඩය සහ ගැලපෙන කොණ්ඩා විලාසිතා' : 'Face Shape & Recommended Hairstyles'}
+                </h2>
               </div>
-              <p className="text-[11px] text-[#8E8E98] mt-2 leading-relaxed">
-                {liveOverlay ? t.scan.meshCaption : t.scan.targetCaption}
-              </p>
+              <p className="text-xs text-[#8E8E98] mt-1">{hairGuide.summary}</p>
+            </div>
+            <span className="px-3 py-1 rounded-lg bg-[#1D1D22] border border-[#2C2C34] text-xs font-semibold text-white">
+              {hairGuide.label}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+            {hairGuide.styles.map((st, idx) => (
+              <div key={idx} className="rounded-xl bg-[#111114] border border-[#222228] p-3.5">
+                <div className="text-[11px] text-[#E5A95E] font-medium">
+                  {si ? `විලාසිතාව #${idx + 1}` : `Style #${idx + 1}`}
+                </div>
+                <div className="text-sm font-semibold text-white mt-1">{st.name}</div>
+                <p className="text-xs text-[#9898A3] mt-1 leading-relaxed">{st.why}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3.5">
+            <div className="rounded-xl bg-[#1A1A1F] border border-[#26262E] p-3 text-xs text-[#D4D4D8]">
+              <span className="font-semibold text-white">{si ? 'බාබර්ට කියන්න: ' : 'Barber script: '}</span>
+              {hairGuide.barberTip}
+            </div>
+            <div className="rounded-xl bg-[#221416] border border-[#452126] p-3 text-xs text-[#FCA5A5]">
+              <span className="font-semibold text-[#FECACA]">{si ? 'වළකින්න: ' : 'Avoid: '}</span>
+              {hairGuide.avoid}
             </div>
           </div>
         </div>
@@ -609,13 +715,9 @@ export default function FaceScanView({
             </div>
           </div>
 
-          {/* Top 3 Priority Fixes */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
             {generatedPreview.planMeta.topPriorities.map((p) => (
-              <div
-                key={p.key}
-                className="rounded-xl bg-[#1A1A1F] border border-[#26262E] p-3.5"
-              >
+              <div key={p.key} className="rounded-xl bg-[#1A1A1F] border border-[#26262E] p-3.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-[#E5A95E] font-medium">{t.scan.priorityTag(p.rank)}</span>
                   <span className="font-mono-num text-[#E4E4E7]">
@@ -630,7 +732,6 @@ export default function FaceScanView({
             ))}
           </div>
 
-          {/* Top tailored daily steps */}
           <div className="mt-4 pt-4 border-t border-[#24242A]">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
               <span className="font-medium text-[#D4D4D8]">{t.scan.topStepsHeading}</span>
@@ -729,54 +830,62 @@ export default function FaceScanView({
       )}
 
       {/* Scan History */}
-      <div className="surface rounded-2xl p-5">
-        <h2 className="text-sm font-semibold text-white mb-3">
-          {t.scan.historyTitle} ({scans.length})
-        </h2>
-        <div className="divide-y divide-[#222228]">
-          {[...scans].reverse().map((s) => {
-            const active = s.id === currentScan?.id;
-            return (
-              <div
-                key={s.id}
-                onClick={() => {
-                  setSelectedId(s.id);
-                  setLiveOverlay(null);
-                }}
-                className={`py-2.5 px-2 -mx-2 rounded-xl transition cursor-pointer flex items-center gap-3 ${
-                  active ? 'bg-[#1D1D22]' : 'hover:bg-[#19191E]'
-                }`}
-              >
-                <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#1F1F24] shrink-0 flex items-center justify-center border border-[#2B2B33]">
-                  {s.thumbnailDataUrl ? (
-                    <img src={s.thumbnailDataUrl} alt={s.label} className="w-full h-full object-cover" />
-                  ) : (
-                    <Camera className="w-4 h-4 text-[#71717A]" />
+      {scans.length > 0 && (
+        <div className="surface rounded-2xl p-5">
+          <h2 className="text-sm font-semibold text-white mb-3">
+            {t.scan.historyTitle} ({scans.length})
+          </h2>
+          <div className="divide-y divide-[#222228]">
+            {[...scans].reverse().map((s) => {
+              const active = s.id === currentScan?.id;
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => {
+                    setSelectedId(s.id);
+                    setLiveOverlay(null);
+                  }}
+                  className={`py-2.5 px-2 -mx-2 rounded-xl transition cursor-pointer flex items-center gap-3 ${
+                    active ? 'bg-[#1D1D22]' : 'hover:bg-[#19191E]'
+                  }`}
+                >
+                  <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#1F1F24] shrink-0 flex items-center justify-center border border-[#2B2B33]">
+                    {s.portraitDataUrl || s.thumbnailDataUrl ? (
+                      <img
+                        src={s.portraitDataUrl || s.thumbnailDataUrl}
+                        alt={s.label}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Camera className="w-4 h-4 text-[#71717A]" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium text-white truncate">{s.label}</div>
+                    <div className="text-[11px] text-[#8E8E98] font-mono-num">
+                      {s.date} · <span className="text-[#34D399] font-semibold">{s.overall.toFixed(1)}/10</span>
+                      {' · '}
+                      <span>{getFaceArchetype(s.overall, lang).name}</span>
+                    </div>
+                  </div>
+                  {scans.length > 1 && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteScan(s.id);
+                      }}
+                      title="Delete scan"
+                      className="p-1.5 rounded-lg text-[#71717A] hover:text-[#F87171] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   )}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium text-white truncate">{s.label}</div>
-                  <div className="text-[11px] text-[#8E8E98] font-mono-num">
-                    {s.date} · <span className="text-[#34D399] font-semibold">{s.overall.toFixed(1)}/10</span>
-                  </div>
-                </div>
-                {scans.length > 1 && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteScan(s.id);
-                    }}
-                    title="Delete scan"
-                    className="p-1.5 rounded-lg text-[#71717A] hover:text-[#F87171] cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

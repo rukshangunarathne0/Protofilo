@@ -80,7 +80,7 @@ export function downloadRoutineCalendarICS(routines) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//APEX Glow-Up OS//Rukshan Routine//EN',
+    'PRODID:-//APEX//Routine Alerts//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
@@ -118,7 +118,7 @@ export function downloadRoutineCalendarICS(routines) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'APEX_Rukshan_Routine_Alerts.ics';
+  a.download = 'APEX_Routine_Alerts.ics';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

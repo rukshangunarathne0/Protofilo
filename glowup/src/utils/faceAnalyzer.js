@@ -467,21 +467,68 @@ export async function analyzeFaceImage(sourceEl) {
   thumbCanvas.height = Math.round(h * thumbRatio);
   thumbCanvas.getContext('2d').drawImage(overlayCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
 
+  // Clean un-meshed face portrait thumbnail for the Main Hero card
+  const portraitCanvas = document.createElement('canvas');
+  const pPadX = box.width * 0.35;
+  const pPadTop = box.height * 0.55;
+  const pPadBot = box.height * 0.25;
+  const sx = clamp(box.x - pPadX, 0, w - 40);
+  const sy = clamp(box.y - pPadTop, 0, h - 40);
+  const sw = clamp(box.width + pPadX * 2, 40, w - sx);
+  const sh = clamp(box.height + pPadTop + pPadBot, 40, h - sy);
+  portraitCanvas.width = 240;
+  portraitCanvas.height = 240;
+  const pCtx = portraitCanvas.getContext('2d');
+  // Center-crop square
+  const side = Math.min(sw, sh);
+  const cxCrop = sx + (sw - side) / 2;
+  const cyCrop = sy + (sh - side) / 2;
+  pCtx.drawImage(rawCanvas, cxCrop, cyCrop, side, side, 0, 0, 240, 240);
+
+  // 8. FACE SHAPE DETECTION (real 68-landmark proportion math)
+  const cheekboneW = dist(pts[1], pts[15]);
+  const foreheadW = dist(pts[17], pts[26]) * 1.16;
+  const estFaceLength = faceH * 1.32; // brow-to-chin expanded to hairline
+  const lengthToWidth = estFaceLength / Math.max(1, cheekboneW);
+  const jawToCheek = jawAngleW / Math.max(1, cheekboneW);
+  const foreheadToCheek = foreheadW / Math.max(1, cheekboneW);
+  const chinW = dist(pts[6], pts[10]) / Math.max(1, jawAngleW);
+
+  let faceShape = 'oval';
+  if (lengthToWidth > 1.54) {
+    faceShape = 'oblong';
+  } else if (lengthToWidth < 1.24 && jawToCheek > 0.77 && chinW > 0.56) {
+    faceShape = 'square';
+  } else if (lengthToWidth < 1.26 && chinW >= 0.5) {
+    faceShape = 'round';
+  } else if (cheekboneW > foreheadW * 1.04 && jawToCheek < 0.79 && chinW < 0.54) {
+    faceShape = 'diamond';
+  } else if (foreheadToCheek > 0.94 && jawToCheek < 0.75) {
+    faceShape = 'heart';
+  } else if (jawToCheek > 0.81) {
+    faceShape = 'square';
+  } else {
+    faceShape = 'oval';
+  }
+
   const avgJawEdge = (jawLeftEdge.edgeStrength + jawRightEdge.edgeStrength) / 2;
 
   return {
     overall,
     potential,
+    faceShape,
     scores,
     potentialScores,
     insights,
     overlayDataUrl: overlayCanvas.toDataURL('image/jpeg', 0.86),
     thumbnailDataUrl: thumbCanvas.toDataURL('image/jpeg', 0.72),
+    portraitDataUrl: portraitCanvas.toDataURL('image/jpeg', 0.78),
     metricsRaw: {
       restPercent: Math.round(restRatio * 100),
       jawToCheek: round1(jawRatio * 100),
       eyeSpacing: round1(eyeSpacingRatio),
       symmetryPct: Math.round(clamp(100 - avgSymErr * 320, 72, 98)),
+      lengthToWidth: round1(lengthToWidth),
       oilLevel: oilPenalty > 0.45 ? 'high' : oilPenalty > 0.2 ? 'moderate' : 'matte',
       noseGlare: noseGlarePenalty > 0.25 ? 'shiny' : 'clean',
       textureLevel: texturePenalty > 0.6 ? 'uneven' : texturePenalty > 0.25 ? 'moderate' : 'smooth',
@@ -491,4 +538,212 @@ export async function analyzeFaceImage(sourceEl) {
       lipHydration: hydrationBonus < 0 ? 'dry' : 'hydrated',
     },
   };
+}
+
+/**
+ * Face Archetype / Tier Name based on current or potential score.
+ */
+export function getFaceArchetype(score, lang = 'en') {
+  const s = Number(score) || 0;
+  const si = lang === 'si';
+  if (s >= 9.0) {
+    return {
+      name: 'True Adam',
+      sub: si ? 'උපරිම මට්ටම' : 'Top 0.1% Peak',
+      color: '#34D399',
+    };
+  }
+  if (s >= 8.4) {
+    return {
+      name: 'Gigachad',
+      sub: si ? 'අතිවිශිෂ්ට මට්ටම' : 'Elite Tier',
+      color: '#34D399',
+    };
+  }
+  if (s >= 7.7) {
+    return {
+      name: 'Chad',
+      sub: si ? 'ඉහළ ආකර්ෂණීය මට්ටම' : 'Standout Tier',
+      color: '#34D399',
+    };
+  }
+  if (s >= 7.0) {
+    return {
+      name: 'Chadlite',
+      sub: si ? 'ඉතා හොඳ මට්ටම' : 'Upper Attractive',
+      color: '#60A5FA',
+    };
+  }
+  if (s >= 6.3) {
+    return {
+      name: 'HTN',
+      sub: si ? 'ඉහළ සාමාන්‍ය (High-Tier)' : 'High-Tier Normie',
+      color: '#E5A95E',
+    };
+  }
+  if (s >= 5.5) {
+    return {
+      name: 'MTN',
+      sub: si ? 'මධ්‍යම මට්ටම (Mid-Tier)' : 'Mid-Tier Normie',
+      color: '#A1A1AA',
+    };
+  }
+  return {
+    name: 'LTN / Rising',
+    sub: si ? 'ආරම්භක — විශාල දියුණුවක් කළ හැක' : 'Starter — Huge Upside',
+    color: '#A1A1AA',
+  };
+}
+
+/**
+ * Tailored hairstyle recommendations for each detected face shape (EN & SI).
+ */
+export function getHairstyleGuide(faceShape = 'oval', lang = 'en') {
+  const key = ['oval', 'square', 'diamond', 'oblong', 'round', 'heart'].includes(faceShape)
+    ? faceShape
+    : 'oval';
+  const si = lang === 'si';
+
+  const DB = {
+    oval: {
+      label: si ? 'ඕවල් මුහුණ (Oval)' : 'Oval',
+      summary: si
+        ? 'සමබර මුහුණු හැඩයක් — බොහෝ කොණ්ඩා විලාසිතා හොඳින් ගැලපේ.'
+        : 'Balanced proportions — almost every modern haircut works cleanly.',
+      styles: si
+        ? [
+            { name: 'Mid-Low Taper + උඩට Textured Curls / Waves', why: 'දෙපැත්ත පිරිසිදුව තබා සමබර හැඩය මතු කරයි.' },
+            { name: 'Textured French Crop', why: 'පහසු නඩත්තුවක් සහ තියුණු මුහුණු රාමුවක් ලබා දෙයි.' },
+            { name: 'Classic Side Part / Slick Back', why: 'කාර්යාලයට සහ සාදවලට ඉතා පිළිවෙල පෙනුමක්.' },
+          ]
+        : [
+            { name: 'Mid-Low Taper with Textured Top', why: 'Keeps sides clean while showing off balanced proportions.' },
+            { name: 'Textured French Crop', why: 'Low-maintenance daily style that sharpens the brow and jaw.' },
+            { name: 'Classic Tapered Side Part', why: 'Clean old-money look for office and evenings.' },
+          ],
+      barberTip: si
+        ? 'බාබර්ට කියන්න: "දෙපැත්ත clean mid-low taper කරලා උඩ ස්වාභාවික texture/කැරලි තියන්න."'
+        : 'Ask barber: "Clean mid-low taper on sides and back, keep natural texture and length on top."',
+      avoid: si
+        ? 'නළල සම්පූර්ණයෙන් වසන ඝන පැතලි කොණ්ඩා විලාසිතා.'
+        : 'Heavy flat bangs that hide your natural symmetry.',
+    },
+    square: {
+      label: si ? 'හතරැස් මුහුණ (Square)' : 'Square',
+      summary: si
+        ? 'ශක්තිමත් පළල් හනු රේඛාවක් — තියුණු කෙටි හෝ textured විලාසිතා ඉතා හොඳයි.'
+        : 'Strong wide jaw and sharp angles — crisp fades and textured tops look elite.',
+      styles: si
+        ? [
+            { name: 'Textured Quiff + Low/Mid Fade', why: 'උස එකතු කර හනු රේඛාව තවත් තියුණු කරයි.' },
+            { name: 'Short Tapered Curls / Crop', why: 'දෙපැත්තේ අමතර පළල අඩු කර පිරිසිදු හැඩයක් දෙයි.' },
+            { name: 'Crew Cut / Clean Buzz Fade', why: 'ශක්තිමත් හනු හැඩය කෙළින්ම ඉස්මතු කරයි.' },
+          ]
+        : [
+            { name: 'Textured Quiff with Low Fade', why: 'Adds slight height and highlights your sharp jawline.' },
+            { name: 'Short Tapered Crop / Curls', why: 'Removes side bulk while keeping a masculine squared silhouette.' },
+            { name: 'Clean Crew Cut / Buzz Fade', why: 'Square faces are the #1 face shape that pulls off short cuts.' },
+          ],
+      barberTip: si
+        ? 'බාබර්ට කියන්න: "දෙපැත්ත කෙටි low-mid fade කරලා උඩ ටිකක් උසට texture කරන්න."'
+        : 'Ask barber: "Low-to-mid fade tight on sides, leave textured length on top with natural hairline."',
+      avoid: si
+        ? 'කන් දෙපැත්ත පිම්බුණු පළල් කොණ්ඩා කැපුම්.'
+        : 'Heavy puffy side volume that widens the head.',
+    },
+    diamond: {
+      label: si ? 'දියමන්ති හැඩැති මුහුණ (Diamond)' : 'Diamond',
+      summary: si
+        ? 'කම්මුල් ඇට පළල්ව නළල හා නිකට සිහින් — උඩ සහ නළලට volume දෙන විලාසිතා සුපිරියි.'
+        : 'Prominent cheekbones with narrower forehead and chin — textured tops and soft tapers balance it best.',
+      styles: si
+        ? [
+            { name: 'Squared Curly Top + Mid-Low Taper', why: 'නළල පළල්ව පෙන්වා කම්මුල් ඇට සමඟ සමබර කරයි.' },
+            { name: 'Messy Textured Fringe', why: 'නළලට සහ හිස උඩට volume දී තියුණු පෙනුමක් ලබා දෙයි.' },
+            { name: 'Medium Layered Flow (Scissor Taper)', why: 'දෙපැත්ත තදින් කපන්නේ නැතිව ස්වාභාවික සමබරතාව රකී.' },
+          ]
+        : [
+            { name: 'Squared Curly / Wavy Top + Mid-Low Taper', why: 'Adds upper width to balance sharp cheekbones cleanly.' },
+            { name: 'Messy Textured Fringe', why: 'Frames the forehead and amplifies eye + cheekbone focus.' },
+            { name: 'Medium Scissor-Tapered Flow', why: 'Avoids overly bare sides while keeping edges neat.' },
+          ],
+      barberTip: si
+        ? 'බාබර්ට කියන්න: "High skin fade එපා — mid-low taper කරලා උඩ හතරැස් හැඩයට කැරලි/texture තියන්න."'
+        : 'Ask barber: "No high skin fade — keep a clean mid-low taper behind ears, square textured volume on top."',
+      avoid: si
+        ? 'ඉතා ඉහළ high skin fade (කම්මුල් ඇට අධිකව පළල් ලෙස පෙනේ).'
+        : 'Tight high skin fades that make cheekbones stick out too sharply.',
+    },
+    oblong: {
+      label: si ? 'දිගටි මුහුණ (Oblong / Rectangle)' : 'Oblong',
+      summary: si
+        ? 'මුහුණ දිගටි හැඩයක් — නළල වසන fringe සහ දෙපැත්තේ ස්වාභාවික පළල වඩා හොඳයි.'
+        : 'Longer vertical face — styles with a textured fringe and natural side fullness balance proportions.',
+      styles: si
+        ? [
+            { name: 'Textured Fringe / Curtain Bangs', why: 'නළල ටිකක් ආවරණය කර මුහුණේ දිග සමබර කරයි.' },
+            { name: 'Layered Side Sweep + Scissor Taper', why: 'දෙපැත්තේ ස්වාභාවික පළල තබා මුහුණ පළල්ව පෙන්වයි.' },
+            { name: 'Medium Wavy / Curly Crop', why: 'උඩ අධික උස නැතිව පිරිසිදු හැඩයක් ලබා දෙයි.' },
+          ]
+        : [
+            { name: 'Textured Fringe / Curtain Flow', why: 'Shortens vertical appearance by framing the forehead.' },
+            { name: 'Layered Side Sweep with Scissor Sides', why: 'Keeps slight side fullness so the face doesn’t look narrow.' },
+            { name: 'Medium Low-Volume Crop', why: 'Clean modern look without adding vertical height.' },
+          ],
+      barberTip: si
+        ? 'බාබර්ට කියන්න: "දෙපැත්ත skin fade එපා, scissor taper කරලා ඉදිරිපසට textured fringe එකක් තියන්න."'
+        : 'Ask barber: "Scissor taper on sides (keep light fullness), textured forward fringe on top, not too tall."',
+      avoid: si
+        ? 'ඉතා උස් pompadour + high skin fade (මුහුණ තවත් දිගු කර පෙන්වයි).'
+        : 'Tall pompadours with tight high fades that elongate the face.',
+    },
+    round: {
+      label: si ? 'වටකුරු මුහුණ (Round)' : 'Round',
+      summary: si
+        ? 'මෘදු වටකුරු දාර — උඩට උස සහ දෙපැත්ත කෙටි taper මගින් මුහුණ තියුණු කර පෙන්වයි.'
+        : 'Softer curved lines — tighter sides and angular height on top create instant sharpness.',
+      styles: si
+        ? [
+            { name: 'Tight Mid-High Taper + Angular Textured Top', why: 'මුහුණට කෙළින් කෝණ සහ උස ලබා දී හනුව තියුණු කරයි.' },
+            { name: 'Textured Quiff / Spiky Crop', why: 'ඇස උඩට යොමු කර මුහුණ සිහින්ව පෙන්වයි.' },
+            { name: 'Side-Parted Taper + Neat Short Stubble', why: 'වටකුරු හැඩය බිඳ පිරිමි හැඩය මතු කරයි.' },
+          ]
+        : [
+            { name: 'Tight Mid-High Taper + Squared Top', why: 'Adds crisp angles and height to slim the cheeks visually.' },
+            { name: 'Textured Quiff', why: 'Draws the eye upward and lengthens face proportions.' },
+            { name: 'Hard-Line Taper with Short Stubble', why: 'Creates sharper contrast around the lower jaw.' },
+          ],
+      barberTip: si
+        ? 'බාබර්ට කියන්න: "දෙපැත්ත කෙටි tight mid-high taper කරලා උඩට උස සහ කෝණාකාර හැඩයක් දෙන්න."'
+        : 'Ask barber: "Tight mid-high taper on sides, keep height and squared-off corners on top."',
+      avoid: si
+        ? 'වටකුරු mushroom හැඩයේ කොණ්ඩා සහ පැතලි දෙපැත්ත.'
+        : 'Wide rounded sides or flat bowl-style cuts.',
+    },
+    heart: {
+      label: si ? 'හෘද හැඩැති මුහුණ (Heart)' : 'Heart',
+      summary: si
+        ? 'නළල පළල්ව නිකට සිහින් — මධ්‍යම දිග textured විලාසිතා සහ සැහැල්ලු රැවුල හොඳින් ගැලපේ.'
+        : 'Wider forehead tapering to a sharper chin — mid-length textured styles balance the upper and lower third.',
+      styles: si
+        ? [
+            { name: 'Mid-Length Textured Fringe', why: 'පළල් නළල මෘදු කර ඇස් වෙත අවධානය ගනී.' },
+            { name: 'Messy Waves / Curls + Low Taper', why: 'ඉහළ පළල සමබර කර ස්වාභාවික හැඩයක් දෙයි.' },
+            { name: 'Classic Taper + 3–4mm Rounded Goatee/Beard', why: 'නිකටට පළල එකතු කර මුහුණ සමබර කරයි.' },
+          ]
+        : [
+            { name: 'Mid-Length Textured Fringe', why: 'Softens forehead width and brings focus to the eyes.' },
+            { name: 'Messy Waves / Curls with Low Taper', why: 'Keeps balanced flow without exaggerating temple width.' },
+            { name: 'Low Taper + Light Rounded Beard/Stubble', why: 'Adds balanced visual weight around the chin.' },
+          ],
+      barberTip: si
+        ? 'බාබර්ට කියන්න: "Low taper කරලා නළලට වැටෙන මධ්‍යම දිග textured කැපුමක් දෙන්න."'
+        : 'Ask barber: "Low taper on sides, keep medium textured length on top that falls slightly forward."',
+      avoid: si
+        ? 'ඉතා තදට පස්සට ඇද්ද high-tight කැපුම්.'
+        : 'Ultra-tight slicked-back sides that make the forehead look wider.',
+    },
+  };
+
+  return { key, ...DB[key] };
 }

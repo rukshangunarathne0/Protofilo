@@ -50,6 +50,25 @@
   animation: scanLine 2s ease-in-out infinite;
 }
 
+@keyframes toastSlideIn {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes prPop {
+  0% { opacity: 0; transform: scale(0.86); }
+  65% { transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.animate-pr-pop {
+  animation: prPop 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

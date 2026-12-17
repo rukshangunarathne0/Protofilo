@@ -143,8 +143,8 @@ export default function RoutineAlertsView({
                 downloadRoutineCalendarICS(routines);
                 onTriggerBanner(
                   lang === 'si'
-                    ? 'APEX_Rukshan_Routine_Alerts.ics බාගත විය — දුරකථන Calendar එකේ විවෘත කරන්න.'
-                    : 'Downloaded APEX_Rukshan_Routine_Alerts.ics — open it to add phone calendar alarms.'
+                    ? 'APEX_Routine_Alerts.ics බාගත විය — දුරකථන Calendar එකේ විවෘත කරන්න.'
+                    : 'Downloaded APEX_Routine_Alerts.ics — open it to add phone calendar alarms.'
                 );
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1D1D22] hover:bg-[#26262E] border border-[#2C2C34] text-xs font-medium text-white cursor-pointer"
