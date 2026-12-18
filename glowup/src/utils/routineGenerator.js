@@ -125,34 +125,34 @@ export function generateRoutineForScan(scan, existingRoutines = [], lang = 'en')
   const nosePriority = tierOf('nose') === 'critical' || raw.noseGlare === 'shiny';
   const lipsPriority = tierOf('lips') === 'critical' || raw.lipHydration === 'dry';
 
-  // 1. 06:20 AM — Wake-up & debloat
+  // 1. 06:05 AM — Wake-up + 20-min wash FIRST + 30s ice water dunk
   routines.push({
     id: 'scan-am-wake-debloat',
-    time: '06:20',
+    time: '06:05',
     period: 'AM',
     days: ALL_DAYS,
     title: eyesCritical
       ? si
-        ? 'වතුර 500ml + සීතල වතුර (15s × 3) + සීතල හැඳි ඇස් සත්කාරය'
-        : '500ml Water + Cold Splash (15s × 3) + Cool Spoon Eye Depuff'
+        ? 'විනාඩි 20 මුලින්ම සේදීම + තත්පර 30 අයිස් වතුර + වතුර 500ml (දුරකථනය පසුව)'
+        : '20-Min Wash FIRST + 30s Ice Water Dunk + 500ml Water (No Phone Yet)'
       : jawCritical
       ? si
-        ? 'වතුර 600ml + සීතල වතුර (10s × 3) + උදේ මුහුණ ඉදිමුම අඩු කිරීම'
-        : '600ml Water + Cold Splash (10s × 3) + Jaw Debloat Flush'
+        ? 'විනාඩි 20 මුලින්ම සේදීම + තත්පර 30 අයිස් වතුර + හනු ඉදිමුම අඩු කිරීම'
+        : '20-Min Wash FIRST + 30s Ice Water Dunk + Jaw Debloat Flush'
       : si
-      ? 'වතුර 500ml + සීතල වතුර ඉසීම (10s × 3)'
-      : '500ml Water + Cold Water Splash (10s × 3)',
+      ? 'විනාඩි 20 මුලින්ම සේදීම + තත්පර 30 අයිස් වතුර (දුරකථනය පසුව)'
+      : '20-Min Wash FIRST + 30s Ice Water Dunk (Phone After Dressed)',
     detail: eyesCritical
       ? si
-        ? 'ඇහැරුණු ගමන් වතුර වීදුරුවක් බී තත්පර 15 × 3 වරක් සීතල වතුර ඇස්වලට ඉසින්න. සීතල හැඳි දෙකක් තත්පර 30ක් ඇස් යට සියුම්ව තබන්න.'
-        : 'Drink 1 glass on waking, splash cold water 3×15s over eyes and upper cheeks, then hold chilled spoons under eyes for 30s.'
+        ? 'උදේ 6:00 ට නැගිට වතුර 500ml බී දුරකථනය අතට නොගෙන 6:05–6:25 සම්පූර්ණ විනාඩි 20ක් මුලින්ම සේදී තත්පර 30 අයිස් වතුර මුහුණට සහ ඇස්වලට දමන්න.'
+        : 'Wake at 6:00, drink 500ml water, skip phone, and take your full 6:05–6:25 wash FIRST + finish with 30s ice-cold water face dunk for eyes & cheeks.'
       : jawCritical
       ? si
-        ? 'උදේ ඉදිමුම ඉක්මනින් අඩු කිරීමට වතුර 600ml බී හනු රේඛාව සහ කම්මුල්වලට සීතල වතුර 3 වරක් ඉසින්න.'
-        : 'Flush overnight sodium bloat with 600ml water + 3 cold splashes along jaw and cheeks. Skip sweet morning drinks.'
+        ? 'උදේ 6:00 ට නැගිට වතුර 600ml බී 6:05–6:25 මුලින්ම සේදී තත්පර 30 අයිස් වතුර හනු රේඛාව සහ මුහුණට දමන්න.'
+        : 'Wake at 6:00, flush overnight bloat with 600ml water, and finish your 6:05–6:25 wash FIRST with a 30s ice-cold water dunk.'
       : si
-        ? 'ඇහැරුණු ගමන් වතුර වීදුරුවක් බී තත්පර 10 × 3 සීතල වතුර මුහුණට ඉසින්න.'
-        : 'Drink 1 big glass on waking, then 3 quick 10-second cold splashes to wake skin and keep eyes fresh.',
+        ? 'උදේ 6:00 ට නැගිට වතුර 500ml බී 6:05–6:25 මුලින්ම සේදී තත්පර 30 අයිස් වතුර දමන්න — ඇඳුම් ඇඳගත් පසු 6:35 ට කෝපි සහ phone.'
+        : 'Wake at 6:00, drink 500ml water, wash FIRST (6:05–6:25) + 30s ice water dunk — enjoy coffee & phone at 6:35 already dressed.',
     category: eyesCritical ? (si ? 'ඇස්' : 'Eyes') : jawCritical ? (si ? 'හනු රේඛාව' : 'Jawline') : si ? 'උදෑසන' : 'Morning',
     targetMetric: eyesScore <= jawScore ? 'eyes' : 'jawline',
     priority: eyesScore <= jawScore ? tierOf('eyes') : tierOf('jawline'),
@@ -506,28 +506,28 @@ export function generateRoutineForScan(scan, existingRoutines = [], lang = 'en')
     notifyEnabled: true,
   });
 
-  // 10. 20:45 PM — Post-work shower + PM Skin
+  // 10. 21:05 PM — Straight to shower FIRST (before phone!) + PM Skin + Dinner & Clothes Prep
   routines.push({
     id: 'scan-pm-shower-skin',
-    time: '20:45',
+    time: '21:05',
     period: 'PM',
     days: ALL_DAYS,
     title:
       skinPriority || raw.textureLevel === 'uneven'
         ? si
-          ? 'රාත්‍රී නෑම + තත්පර 60 මෘදු Face Wash + Oil-Free Moisturiser'
-          : 'Evening Shower + 60s Gentle PM Cleanse + Oil-Free Moisturiser'
+          ? 'ගෙදර ආ ගමන් මුලින්ම නාගන්න (Phone පසුව) + PM Face Wash + රාත්‍රී ආහාරය'
+          : 'HOME → Shower FIRST (No Phone Yet) + 60s PM Cleanse + Protein Dinner'
         : si
-        ? 'රාත්‍රී නෑම + Face Wash + ප්‍රෝටීන් රාත්‍රී ආහාරය'
-        : 'Post-Work Shower + PM Gel Wash + Protein Dinner',
+        ? 'ගෙදර ආ ගමන් මුලින්ම නාගන්න (Phone පසුව) + ප්‍රෝටීන් රාත්‍රී ආහාරය + හෙට ඇඳුම්'
+        : 'HOME → Shower FIRST (No Phone Yet) + Protein Dinner + Lay Out Clothes',
     detail:
       skinPriority || raw.textureLevel === 'uneven'
         ? si
-          ? 'පාරේ දූවිල්ල සහ දහඩිය තත්පර 60ක් gel wash එකෙන් පිරිසිදු කර oil-free moisturiser ගාන්න. රාත්‍රී ආහාරය ප්‍රෝටීන් වැඩිව සීනි අඩුවෙන් ගන්න.'
-          : 'Wash off commute dust and sweat with a calm 60s gel wash, apply oil-free moisturiser. Keep dinner high-protein and low-sugar.'
+          ? 'රෑ 9 ට ගෙදර ආ ගමන් දුරකථනය මේසයෙන් තබා 9:05 ට කෙළින්ම නා 60s gel wash ගාන්න. 9:25 ට ප්‍රෝටීන් රාත්‍රී ආහාරය + හෙට ඇඳුම් ලෑස්ති කර 9:50–10:30 phone බලන්න.'
+          : 'Drop bag & phone on desk at 9 PM → step straight into shower FIRST at 9:05 with 60s gel wash. Eat high-protein dinner at 9:25 + lay out tomorrow’s clothes, then enjoy phone 9:50–10:30 ONLY.'
         : si
-        ? 'දූවිල්ල සහ තෙල් සෝදා හැර, ප්‍රෝටීන් ආහාරය ගෙන රාත්‍රී Nestomalt සීනි හැඳි ≤1–2 ට සීමා කරන්න.'
-        : 'Wash off dust and oil, apply light moisturiser, hit dinner protein and cap evening sugar at ≤1–2 spoons.',
+        ? 'රෑ 9 ට ගෙදර ආ ගමන් phone බලන්න කලින් 9:05 ට නාගන්න. 9:25 ට ප්‍රෝටීන් ආහාරය + හෙට ඇඳුම් ලෑස්ති කරන්න (රෑ 1 වෙනකල් scroll වීම නවතී).'
+        : 'Shower FIRST at 9:05 PM before touching your phone. Eat protein dinner at 9:25 + lay out tomorrow’s clothes in 3 min — kills the 9 PM → 1 AM scroll trap.',
     category: si ? 'සම සහ ආහාර' : 'Skin & Fuel',
     targetMetric: 'cheeks',
     priority: tierOf('cheeks'),
@@ -586,23 +586,23 @@ export function generateRoutineForScan(scan, existingRoutines = [], lang = 'en')
     notifyEnabled: true,
   });
 
-  // 12. 22:30 / 23:00 PM — Sleep Lock
+  // 12. 22:30 / 22:45 PM — Sleep Lock
   routines.push({
     id: 'scan-pm-sleep-lock',
-    time: eyesCritical ? '22:30' : '23:00',
+    time: '22:30',
     period: 'PM',
     days: ALL_DAYS,
     title: eyesCritical
       ? si
-        ? 'වේලාසන නින්ද (පැය 7.5 ඉලක්කය) — දුරකථනය ඇඳෙන් ඈතින්'
-        : 'Early Sleep Lock (7.5h Target) — Phone Away From Bed'
+        ? '22:30 දුරකථනය ඈතින් තබා නින්ද (පැය 7.25 ඉලක්කය — 10:45 Lights Out)'
+        : '10:30 PM Hard Phone Stop + Sleep Lock (Lights Out 10:45 → 6:00 AM)'
       : symPriority
       ? si
-        ? 'රාත්‍රී සටහන + දුරකථනය ඈතින් + පිටුපසට හැරී නිදා ගැනීම'
-        : 'Night Check-In + Phone Away + Sleep on Back'
+        ? '22:30 දුරකථනය ඈතින් + රාත්‍රී සටහන + පිටුපසට හැරී නිදා ගැනීම'
+        : '10:30 PM Phone Away + Night Check-In + Sleep on Back'
       : si
-      ? 'විනාඩි 5 රාත්‍රී සටහන (/4) + දුරකථනය ඇඳෙන් ඈතින්'
-      : '5-Min Night Check-In (/4) + Phone Away From Bed',
+      ? '22:30 දුරකථනය ඇඳෙන් ඈතින් + විනාඩි 5 සටහන → 22:45 නින්ද'
+      : '10:30 PM Phone Away From Bed + Night Check-In → 10:45 Sleep',
     detail: eyesCritical
       ? si
         ? 'ඇස්වලට විවේකය අවශ්‍ය නිසා නින්ද විනාඩි 30ක් ඉදිරියට ගත්තා. දුරකථනය කාමරයේ අනිත් පැත්තේ තබා පැය 7.5ක් නිදා ගන්න.'

@@ -5,6 +5,7 @@ import {
   CalendarCheck2,
   BookOpen,
   Dumbbell,
+  Download,
   X,
 } from 'lucide-react';
 import DashboardView from './components/DashboardView';
@@ -13,6 +14,7 @@ import RoutineAlertsView from './components/RoutineAlertsView';
 import GlowUpGuidesView from './components/GlowUpGuidesView';
 import WorkoutFuelView from './components/WorkoutFuelView';
 import ScanPhotoModal from './components/ScanPhotoModal';
+import InstallAppModal from './components/InstallAppModal';
 import {
   DEFAULT_ROUTINES,
   INITIAL_SCANS,
@@ -28,6 +30,7 @@ import { getT } from './i18n/translations';
 const DEVICE_OWNER_KEY = 'apex_device_owner_v2';
 const STORAGE_KEY_PUBLIC = 'apex_user_os_v2';
 const STORAGE_KEY_RUKSHAN = 'apex_rukshan_private_v2';
+const SCHEDULE_VERSION = 3;
 
 const PUBLIC_DEFAULT_PROFILE = {
   name: 'You',
@@ -161,10 +164,19 @@ export default function App() {
   });
 
   // Rukshan's device gets his personal baselines; shared visitors start 100% fresh & private!
+  const needsScheduleMigration =
+    isRukshanDevice && saved && (saved.scheduleVersion || 0) < SCHEDULE_VERSION;
+
   const [scans, setScans] = useState(() => {
-    if (Array.isArray(saved?.scans)) return saved.scans;
+    if (Array.isArray(saved?.scans)) {
+      if (needsScheduleMigration && !saved.scans.some((s) => s.id === 'scan-dec18-ice')) {
+        const dec18 = INITIAL_SCANS.find((s) => s.id === 'scan-dec18-ice');
+        return dec18 ? [...saved.scans, dec18] : saved.scans;
+      }
+      return saved.scans;
+    }
     return isRukshanDevice
-      ? INITIAL_SCANS.map((s) => ({ ...s, faceShape: 'diamond' }))
+      ? INITIAL_SCANS.map((s) => ({ ...s, faceShape: s.faceShape || 'diamond' }))
       : [];
   });
 
@@ -172,12 +184,21 @@ export default function App() {
   if (!initialRoutineBundle.current) {
     const startLang = saved?.lang === 'si' ? 'si' : 'en';
     const startScans = Array.isArray(saved?.scans)
-      ? saved.scans
+      ? needsScheduleMigration && !saved.scans.some((s) => s.id === 'scan-dec18-ice')
+        ? [...saved.scans, INITIAL_SCANS.find((s) => s.id === 'scan-dec18-ice')].filter(Boolean)
+        : saved.scans
       : isRukshanDevice
       ? INITIAL_SCANS
       : [];
     const latestInitial = startScans.length > 0 ? startScans[startScans.length - 1] : null;
-    if (saved && saved.routinePlanMeta !== undefined && Array.isArray(saved.routines)) {
+    if (needsScheduleMigration && latestInitial) {
+      // Upgrade to the Morning Flip (6:05 Wash FIRST + 30s Ice Water) & Night Flip (9:05 Shower FIRST)
+      initialRoutineBundle.current = generateRoutineForScan(
+        latestInitial,
+        saved?.routines || [],
+        startLang
+      );
+    } else if (saved && saved.routinePlanMeta !== undefined && Array.isArray(saved.routines)) {
       initialRoutineBundle.current = {
         routines: saved.routines,
         planMeta: saved.routinePlanMeta,
@@ -215,6 +236,15 @@ export default function App() {
   );
   const [banner, setBanner] = useState(null);
   const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.navigator?.standalone === true
+    );
+  });
   const [pendingScanRequest, setPendingScanRequest] = useState(null);
 
   const firedAlertsRef = useRef(new Set());
@@ -223,6 +253,45 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang === 'si' ? 'si' : 'en';
   }, [lang]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onInstalled = () => {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+      setInstallModalOpen(false);
+      setBanner(
+        lang === 'si'
+          ? 'APEX ඔබේ දුරකථනයේ ඇප් එකක් ලෙස සාර්ථකව ස්ථාපනය විය!'
+          : 'APEX installed as an app on your device!'
+      );
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, [lang]);
+
+  const handleDownloadAppClick = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          return;
+        }
+      } catch {
+        // fall through to modal guide
+      }
+    }
+    setInstallModalOpen(true);
+  };
 
   const toggleLanguage = () => {
     const nextLang = lang === 'en' ? 'si' : 'en';
@@ -316,6 +385,7 @@ export default function App() {
       localStorage.setItem(
         storageKey,
         JSON.stringify({
+          scheduleVersion: SCHEDULE_VERSION,
           lang,
           userProfile,
           scans,
@@ -526,7 +596,7 @@ export default function App() {
           })}
         </nav>
 
-        <div className="pt-3 border-t border-[#222228] px-2">
+        <div className="pt-3 border-t border-[#222228] px-2 space-y-2">
           <button
             onClick={() => setScanModalOpen(true)}
             className="w-full py-2.5 px-3 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition"
@@ -534,7 +604,16 @@ export default function App() {
             <Camera className="w-3.5 h-3.5" />
             {t.dashboard.scanPhotoBtn}
           </button>
-          <div className="text-[11px] text-[#63636E] mt-3 truncate">
+          {!isAppInstalled && (
+            <button
+              onClick={handleDownloadAppClick}
+              className="w-full py-2 px-3 rounded-xl bg-[#1A1A1F] hover:bg-[#23232A] border border-[#2C2C34] text-[#E4E4E7] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
+            >
+              <Download className="w-3.5 h-3.5 text-[#34D399]" />
+              {lang === 'si' ? 'App එක Install කරන්න' : 'Download as App'}
+            </button>
+          )}
+          <div className="text-[11px] text-[#63636E] pt-1 truncate">
             {userProfile.name} · {lang === 'si' ? 'පුද්ගලික උපාංග දත්ත' : 'Stored on this device'}
           </div>
         </div>
@@ -543,15 +622,25 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-8">
         <header className="lg:hidden sticky top-0 z-30 bg-[#0B0B0D]/95 backdrop-blur-sm border-b border-[#222228] px-4 py-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="text-sm font-bold tracking-tight text-white">APEX</span>
             <span className="text-xs text-[#63636E] truncate">{userProfile.name}</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {!isAppInstalled && (
+              <button
+                onClick={handleDownloadAppClick}
+                title={lang === 'si' ? 'App එක Install කරන්න' : 'Download as App'}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1A1A1F] hover:bg-[#25252C] border border-[#2C2C34] text-[#E4E4E7] text-[11px] font-medium cursor-pointer shrink-0"
+              >
+                <Download className="w-3.5 h-3.5 text-[#34D399]" />
+                <span>{lang === 'si' ? 'App' : 'Install'}</span>
+              </button>
+            )}
             <LanguageSwitch lang={lang} onToggle={toggleLanguage} />
             <button
               onClick={() => setScanModalOpen(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FAFAFA] text-[#0B0B0D] text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] text-[#0B0B0D] text-xs font-semibold cursor-pointer shrink-0"
             >
               <Camera className="w-3.5 h-3.5" />
               {t.headerScanBtn}
@@ -656,6 +745,15 @@ export default function App() {
         onClose={() => setScanModalOpen(false)}
         onSelectFile={handleModalSelectFile}
         onStartLiveCamera={handleModalLiveCamera}
+        lang={lang}
+      />
+
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        canPrompt={Boolean(deferredInstallPrompt)}
+        isInstalled={isAppInstalled}
+        onInstallNow={handleDownloadAppClick}
         lang={lang}
       />
 
