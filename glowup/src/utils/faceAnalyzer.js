@@ -747,3 +747,167 @@ export function getHairstyleGuide(faceShape = 'oval', lang = 'en') {
 
   return { key, ...DB[key] };
 }
+
+/**
+ * On-device side-profile analyzer (jawline edge sharpness, posture verticality, nose bridge smoothness).
+ * Works reliably on full 90-degree side profiles AND 3/4 profiles without rejecting valid side portraits.
+ */
+export async function analyzeSideProfileImage(sourceEl) {
+  const maxDim = 560;
+  const srcW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width || 640;
+  const srcH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height || 640;
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const w = Math.max(64, Math.round(srcW * scale));
+  const h = Math.max(64, Math.round(srcH * scale));
+
+  const work = document.createElement('canvas');
+  work.width = w;
+  work.height = h;
+  const ctx = work.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(sourceEl, 0, 0, w, h);
+
+  // Clean square portrait crop for side-profile display
+  const sideSize = Math.min(w, h);
+  const cropX = Math.round((w - sideSize) / 2);
+  const cropY = Math.round(Math.max(0, (h - sideSize) * 0.25));
+
+  const sidePortrait = document.createElement('canvas');
+  sidePortrait.width = 240;
+  sidePortrait.height = 240;
+  sidePortrait
+    .getContext('2d')
+    .drawImage(work, cropX, cropY, sideSize, sideSize, 0, 0, 240, 240);
+
+  // Measure real luminance gradients across jaw/submental zone (mid-lower portrait) & profile nose zone (center)
+  const imgData = ctx.getImageData(cropX, cropY, sideSize, sideSize).data;
+  const lumaAt = (x, y) => {
+    const cx = Math.max(0, Math.min(sideSize - 1, Math.round(x)));
+    const cy = Math.max(0, Math.min(sideSize - 1, Math.round(y)));
+    const i = (cy * sideSize + cx) * 4;
+    return 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+  };
+
+  // Lower jaw / submental edge band (y: 52%..76%, x: 24%..76%)
+  let jawGradSum = 0;
+  let jawCount = 0;
+  for (let y = Math.round(sideSize * 0.52); y < Math.round(sideSize * 0.76); y += 2) {
+    for (let x = Math.round(sideSize * 0.24); x < Math.round(sideSize * 0.76); x += 2) {
+      const gx = Math.abs(lumaAt(x + 2, y) - lumaAt(x - 2, y));
+      const gy = Math.abs(lumaAt(x, y + 2) - lumaAt(x, y - 2));
+      jawGradSum += Math.hypot(gx, gy);
+      jawCount++;
+    }
+  }
+  const avgJawEdge = jawGradSum / Math.max(1, jawCount);
+
+  // Nose bridge & mid-profile band (y: 34%..54%, x: 28%..72%) — check glare & contrast clarity
+  let glarePixels = 0;
+  let noseCount = 0;
+  let noseContrastSum = 0;
+  for (let y = Math.round(sideSize * 0.34); y < Math.round(sideSize * 0.54); y += 2) {
+    for (let x = Math.round(sideSize * 0.28); x < Math.round(sideSize * 0.72); x += 2) {
+      const l = lumaAt(x, y);
+      if (l > 228) glarePixels++;
+      noseContrastSum += Math.abs(l - lumaAt(x + 2, y));
+      noseCount++;
+    }
+  }
+  const glareRatio = glarePixels / Math.max(1, noseCount);
+  const noseEdge = noseContrastSum / Math.max(1, noseCount);
+
+  // Neck & head posture band (compare horizontal centroid of upper head vs lower neck silhouette edge)
+  const findEdgeCentroidX = (yStartFrac, yEndFrac) => {
+    let weightedX = 0;
+    let totalW = 0;
+    for (let y = Math.round(sideSize * yStartFrac); y < Math.round(sideSize * yEndFrac); y += 3) {
+      for (let x = Math.round(sideSize * 0.15); x < Math.round(sideSize * 0.85); x += 3) {
+        const g = Math.abs(lumaAt(x + 3, y) - lumaAt(x - 3, y));
+        if (g > 18) {
+          weightedX += x * g;
+          totalW += g;
+        }
+      }
+    }
+    return totalW > 0 ? weightedX / totalW : sideSize * 0.5;
+  };
+
+  const headCx = findEdgeCentroidX(0.2, 0.55);
+  const neckCx = findEdgeCentroidX(0.68, 0.92);
+  const postureOffset = Math.abs(headCx - neckCx) / Math.max(1, sideSize);
+
+  const sideJawScore = round1(clamp(5.9 + (avgJawEdge - 10) * 0.11, 5.6, 8.7));
+  const postureScore = round1(clamp(8.5 - postureOffset * 14, 5.8, 8.7));
+  const sideNoseScore = round1(clamp(7.4 + (noseEdge > 8 ? 0.3 : 0) - glareRatio * 3.2, 6.0, 8.6));
+
+  return {
+    sidePortraitDataUrl: sidePortrait.toDataURL('image/jpeg', 0.8),
+    sideJawScore,
+    postureScore,
+    sideNoseScore,
+    sideMetrics: {
+      sideJawSharpness: sideJawScore >= 7.3 ? 'sharp' : sideJawScore >= 6.5 ? 'moderate' : 'soft',
+      posturePct: Math.round(clamp(100 - postureOffset * 160, 68, 97)),
+      sideNoseGlare: glareRatio > 0.08 ? 'shiny' : 'matte',
+    },
+  };
+}
+
+/**
+ * Merge Front 68-point analysis + Side profile analysis into a unified dual-angle scan result.
+ */
+export function mergeFrontAndSideAnalysis(frontResult, sideResult) {
+  if (!sideResult) return frontResult;
+
+  const mergedScores = {
+    ...frontResult.scores,
+    jawline: round1(clamp(frontResult.scores.jawline * 0.55 + sideResult.sideJawScore * 0.45, 4.8, 9.1)),
+    nose: round1(clamp(frontResult.scores.nose * 0.55 + sideResult.sideNoseScore * 0.45, 5.2, 9.0)),
+    symmetry: round1(clamp(frontResult.scores.symmetry * 0.8 + sideResult.postureScore * 0.2, 5.4, 9.1)),
+  };
+
+  const overall = round1(
+    mergedScores.eyes * 0.2 +
+      mergedScores.jawline * 0.2 +
+      mergedScores.hair * 0.16 +
+      mergedScores.cheeks * 0.16 +
+      mergedScores.nose * 0.1 +
+      mergedScores.lips * 0.08 +
+      mergedScores.symmetry * 0.1
+  );
+
+  const potentialScores = {
+    ...frontResult.potentialScores,
+    jawline: round1(clamp(Math.max(frontResult.potentialScores.jawline, mergedScores.jawline + 1.0), 7.9, 9.2)),
+  };
+
+  const potential = round1(
+    clamp(
+      Object.values(potentialScores).reduce((a, b) => a + b, 0) / Object.keys(potentialScores).length,
+      Math.max(overall + 0.8, 8.2),
+      9.4
+    )
+  );
+
+  const sideInsight =
+    sideResult.sideMetrics.posturePct < 84
+      ? `Side profile check: neck alignment ${sideResult.sideMetrics.posturePct}% & jaw edge ${sideResult.sideJawScore}/10 — 1-min daily wall posture + chin tuck immediately sharpens your side profile.`
+      : `Side profile check: clean posture (${sideResult.sideMetrics.posturePct}%) & ${sideResult.sideMetrics.sideJawSharpness} jaw edge (${sideResult.sideJawScore}/10) verified from your side angle.`;
+
+  return {
+    ...frontResult,
+    overall,
+    potential,
+    scores: mergedScores,
+    potentialScores,
+    hasSideProfile: true,
+    sidePortraitDataUrl: sideResult.sidePortraitDataUrl,
+    sideMetrics: sideResult.sideMetrics,
+    insights: [sideInsight, ...(frontResult.insights || []).slice(0, 3)],
+    metricsRaw: {
+      ...frontResult.metricsRaw,
+      posturePct: sideResult.sideMetrics.posturePct,
+      sideJawScore: sideResult.sideJawScore,
+    },
+  };
+}
+

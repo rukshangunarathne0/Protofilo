@@ -12,11 +12,15 @@ import {
   Check,
   Clock,
   Scissors,
+  User,
+  X,
 } from 'lucide-react';
 import RadarSpiderChart from './RadarSpiderChart';
 import { METRIC_KEYS } from '../data/rukshanProfile';
 import {
   analyzeFaceImage,
+  analyzeSideProfileImage,
+  mergeFrontAndSideAnalysis,
   ensureFaceModels,
   getFaceArchetype,
   getHairstyleGuide,
@@ -54,11 +58,16 @@ export default function FaceScanView({
   const [scanError, setScanError] = useState('');
   const [liveOverlay, setLiveOverlay] = useState(null);
   const [scanLabel, setScanLabel] = useState('');
+  const [stagedFront, setStagedFront] = useState(null); // { file, previewUrl }
+  const [stagedSide, setStagedSide] = useState(null);   // { file, previewUrl }
+  const [cameraTarget, setCameraTarget] = useState('front');
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
-  const galleryInputRef = useRef(null);
-  const nativeCameraInputRef = useRef(null);
+  const frontGalleryRef = useRef(null);
+  const frontCamRef = useRef(null);
+  const sideGalleryRef = useRef(null);
+  const sideCamRef = useRef(null);
   const mobile = isMobileBrowser();
 
   useEffect(() => {
@@ -109,7 +118,8 @@ export default function FaceScanView({
     setCameraOpen(false);
   };
 
-  const startCamera = async () => {
+  const startCamera = async (target = 'front') => {
+    setCameraTarget(target);
     setScanError('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -133,41 +143,73 @@ export default function FaceScanView({
     }
   };
 
-  const runAnalysis = async (sourceEl, customLabelOverride = '') => {
+  const loadImageFromFile = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const img = new Image();
+        img.onload = () => resolve({ img, dataUrl });
+        img.onerror = () => reject(new Error('Unsupported image file. Please select a JPG or PNG photo.'));
+        img.src = dataUrl;
+      };
+      reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+      reader.readAsDataURL(file);
+    });
+
+  const runAnalysis = async (frontSourceEl, sideSourceEl = null, customLabelOverride = '') => {
     setScanning(true);
     setScanError('');
     try {
-      const result = await analyzeFaceImage(sourceEl);
+      const frontResult = await analyzeFaceImage(frontSourceEl);
+      let finalResult = frontResult;
+      if (sideSourceEl) {
+        const sideResult = await analyzeSideProfileImage(sideSourceEl);
+        finalResult = mergeFrontAndSideAnalysis(frontResult, sideResult);
+      }
+
       const today = new Date().toISOString().slice(0, 10);
       const finalLabel =
         (customLabelOverride || scanLabel).trim() ||
-        (si ? `මුහුණු ස්කෑන් (${today})` : `Face Check-In (${today})`);
+        (finalResult.hasSideProfile
+          ? si
+            ? `ඉදිරිපස + පැති ස්කෑන් (${today})`
+            : `Front + Side Check-In (${today})`
+          : si
+          ? `මුහුණු ස්කෑන් (${today})`
+          : `Face Check-In (${today})`);
+
       const newScan = {
         id: `scan-${Date.now()}`,
         date: today,
         label: finalLabel,
         isSeeded: false,
-        overall: result.overall,
-        potential: result.potential,
-        faceShape: result.faceShape,
-        scores: result.scores,
-        potentialScores: result.potentialScores,
-        insights: result.insights,
-        metricsRaw: result.metricsRaw,
-        thumbnailDataUrl: result.thumbnailDataUrl,
-        portraitDataUrl: result.portraitDataUrl,
+        hasSideProfile: Boolean(finalResult.hasSideProfile),
+        overall: finalResult.overall,
+        potential: finalResult.potential,
+        faceShape: finalResult.faceShape,
+        scores: finalResult.scores,
+        potentialScores: finalResult.potentialScores,
+        insights: finalResult.insights,
+        metricsRaw: finalResult.metricsRaw,
+        thumbnailDataUrl: finalResult.thumbnailDataUrl,
+        portraitDataUrl: finalResult.portraitDataUrl,
+        sidePortraitDataUrl: finalResult.sidePortraitDataUrl || null,
+        sideMetrics: finalResult.sideMetrics || null,
       };
-      setLiveOverlay(result.overlayDataUrl);
+      setLiveOverlay(finalResult.overlayDataUrl);
       const prevLatest = scans[scans.length - 1];
       onAddScan(newScan);
       setSelectedId(newScan.id);
       if (prevLatest) setCompareId(prevLatest.id);
       setScanLabel('');
+      setStagedFront(null);
+      setStagedSide(null);
     } catch (err) {
       setScanError(
         err?.message ||
           (si
-            ? 'මුහුණ පැහැදිලිව හඳුනාගත නොහැකි විය. හොඳ ආලෝකයේ කෙළින් බලා ගත් ඡායාරූපයක් භාවිතා කරන්න.'
+            ? 'ඉදිරිපස මුහුණ පැහැදිලිව හඳුනාගත නොහැකි විය. හොඳ ආලෝකයේ කෙළින් බලා ගත් ඡායාරූපයක් භාවිතා කරන්න.'
             : 'Could not detect a clear front face. Try even daylight facing straight ahead.')
       );
     } finally {
@@ -176,22 +218,18 @@ export default function FaceScanView({
     }
   };
 
-  const processSelectedFile = (file, customLabelOverride = '') => {
-    if (!file) return;
+  const processPhotoFiles = async (frontFile, sideFile = null, customLabelOverride = '') => {
+    if (!frontFile) return;
     setScanError('');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result;
-      setScanningPreviewUrl(typeof dataUrl === 'string' ? dataUrl : null);
-      const img = new Image();
-      img.onload = () => runAnalysis(img, customLabelOverride);
-      img.onerror = () => {
-        setScanningPreviewUrl(null);
-        setScanError('Unsupported image file. Please select a JPG or PNG photo.');
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+    try {
+      const frontLoaded = await loadImageFromFile(frontFile);
+      setScanningPreviewUrl(frontLoaded.dataUrl);
+      const sideLoaded = sideFile ? await loadImageFromFile(sideFile) : null;
+      await runAnalysis(frontLoaded.img, sideLoaded?.img || null, customLabelOverride);
+    } catch (err) {
+      setScanningPreviewUrl(null);
+      setScanError(err?.message || 'Unsupported image file. Please select a JPG or PNG photo.');
+    }
   };
 
   useEffect(() => {
@@ -199,10 +237,12 @@ export default function FaceScanView({
     const req = pendingScanRequest;
     onConsumePendingScan?.();
     if (req.label) setScanLabel(req.label);
-    if (req.file) {
-      processSelectedFile(req.file, req.label || '');
+    if (req.frontFile) {
+      processPhotoFiles(req.frontFile, req.sideFile || null, req.label || '');
+    } else if (req.file) {
+      processPhotoFiles(req.file, null, req.label || '');
     } else if (req.mode === 'liveCamera') {
-      startCamera();
+      startCamera('front');
     }
   }, [pendingScanRequest]);
 
@@ -216,27 +256,52 @@ export default function FaceScanView({
     ctx.translate(c.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, c.width, c.height);
-    setScanningPreviewUrl(c.toDataURL('image/jpeg', 0.8));
+    const dataUrl = c.toDataURL('image/jpeg', 0.86);
     stopCamera();
-    await runAnalysis(c);
+
+    // Convert canvas to File so it stages cleanly alongside front/side
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const file = new File([blob], `${cameraTarget}-photo.jpg`, { type: 'image/jpeg' });
+    if (cameraTarget === 'front') {
+      setStagedFront({ file, previewUrl: dataUrl });
+    } else {
+      setStagedSide({ file, previewUrl: dataUrl });
+    }
   };
 
-  const handleFileUpload = (e) => {
-    const file = e.target.files?.[0];
+  const stagePickedFile = (file, slot) => {
     if (!file) return;
-    processSelectedFile(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const previewUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (slot === 'front') setStagedFront({ file, previewUrl });
+      else setStagedSide({ file, previewUrl });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFrontUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (file) stagePickedFile(file, 'front');
     e.target.value = '';
   };
 
-  const handleTakePhotoClick = () => {
+  const handleSideUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (file) stagePickedFile(file, 'side');
+    e.target.value = '';
+  };
+
+  const handleTakePhotoClick = (slot = 'front') => {
     if (cameraOpen) {
       stopCamera();
       return;
     }
     if (mobile) {
-      nativeCameraInputRef.current?.click();
+      (slot === 'front' ? frontCamRef : sideCamRef).current?.click();
     } else {
-      startCamera();
+      startCamera(slot);
     }
   };
 
@@ -254,60 +319,156 @@ export default function FaceScanView({
 
   return (
     <div className="space-y-4">
-      {/* Scanner Controls */}
-      <div className="surface rounded-2xl p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Scanner Controls — Front Photo + Side Profile Photo */}
+      <div className="surface rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h1 className="text-lg font-semibold text-white tracking-tight">{t.scan.title}</h1>
-            <p className="text-xs text-[#8E8E98] mt-0.5 leading-relaxed">{t.scan.subtitle}</p>
+            <h1 className="text-lg font-semibold text-white tracking-tight">
+              {si ? 'ඉදිරිපස + පැති මුහුණු ස්කෑන්' : 'Front + Side Profile Check-In'}
+            </h1>
+            <p className="text-xs text-[#8E8E98] mt-0.5 leading-relaxed">
+              {si
+                ? 'ඉදිරිපස සහ පැති ඡායාරූප දෙකම එක් කරන්න — හනු දාරය, නාසය, ඉරියව්ව සහ කොණ්ඩා විලාසිතා වඩාත් නිවැරදිව ලැබේ.'
+                : 'Add a Front photo + Side profile photo in daylight to score jawline, posture, symmetry, face shape, and hairstyle match.'}
+            </p>
+          </div>
+          {mobile && (
+            <button
+              onClick={cameraOpen ? stopCamera : () => startCamera('front')}
+              disabled={scanning}
+              className="self-start sm:self-auto flex items-center gap-1.5 px-3 py-2 rounded-xl bg-transparent hover:bg-[#1D1D22] border border-[#2C2C34] text-[#A1A1AA] hover:text-white font-medium text-xs transition cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <Focus className="w-3.5 h-3.5" />
+              {cameraOpen ? t.scan.closeCamera : t.scan.liveGuide}
+            </button>
+          )}
+        </div>
+
+        {/* Hidden file inputs for Front & Side */}
+        <input ref={frontCamRef} type="file" accept="image/*" capture="user" onChange={handleFrontUpload} className="hidden" />
+        <input ref={frontGalleryRef} type="file" accept="image/*" onChange={handleFrontUpload} className="hidden" />
+        <input ref={sideCamRef} type="file" accept="image/*" capture="user" onChange={handleSideUpload} className="hidden" />
+        <input ref={sideGalleryRef} type="file" accept="image/*" onChange={handleSideUpload} className="hidden" />
+
+        {/* 2-Card Front & Side Photo Picker */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* Card 1: Front Photo */}
+          <div
+            className={`rounded-xl border p-3.5 flex items-center gap-3.5 ${
+              stagedFront ? 'bg-[#13221C] border-[#2B5946]' : 'bg-[#111114] border-[#24242C]'
+            }`}
+          >
+            <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-[#1A1A1F] border border-[#2B2B33] shrink-0 flex items-center justify-center">
+              {stagedFront?.previewUrl ? (
+                <>
+                  <img src={stagedFront.previewUrl} alt="Front" className="w-full h-full object-cover" />
+                  <button
+                    onClick={() => setStagedFront(null)}
+                    className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/80 text-white cursor-pointer"
+                    aria-label="Clear front"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </>
+              ) : (
+                <User className="w-6 h-6 text-[#63636E]" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-white">
+                    {si ? '1. ඉදිරිපස ඡායාරූපය' : '1. Front photo'}
+                  </div>
+                  <div className="text-[11px] text-[#8E8E98]">
+                    {si ? 'කෙළින් බලා (අනිවාර්යයි)' : 'Straight ahead (required)'}
+                  </div>
+                </div>
+                {stagedFront && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#34D399]">
+                    <Check className="w-3 h-3" /> {si ? 'හරි' : 'Ready'}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => handleTakePhotoClick('front')}
+                  disabled={scanning}
+                  className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] font-semibold text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  <Camera className="w-3.5 h-3.5" /> {t.scan.takePhoto}
+                </button>
+                <button
+                  onClick={() => frontGalleryRef.current?.click()}
+                  disabled={scanning}
+                  className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-[#1D1D22] hover:bg-[#26262E] border border-[#2C2C34] text-white font-medium text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" /> {t.scan.choosePhoto}
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              onClick={handleTakePhotoClick}
-              disabled={scanning}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] font-semibold text-xs transition cursor-pointer disabled:opacity-50"
-            >
-              <Camera className="w-4 h-4" />
-              {cameraOpen ? t.scan.closeCamera : t.scan.takePhoto}
-            </button>
-            <button
-              onClick={() => galleryInputRef.current?.click()}
-              disabled={scanning}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1D1D22] hover:bg-[#26262E] border border-[#2C2C34] text-white font-medium text-xs transition cursor-pointer disabled:opacity-50"
-            >
-              <ImageIcon className="w-4 h-4" />
-              {t.scan.choosePhoto}
-            </button>
-            {mobile && (
-              <button
-                onClick={cameraOpen ? stopCamera : startCamera}
-                disabled={scanning}
-                className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-transparent hover:bg-[#1D1D22] border border-[#2C2C34] text-[#A1A1AA] hover:text-white font-medium text-xs transition cursor-pointer disabled:opacity-50"
-              >
-                <Focus className="w-3.5 h-3.5" />
-                {t.scan.liveGuide}
-              </button>
-            )}
-            <input
-              ref={nativeCameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="user"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-            <input
-              ref={galleryInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
+          {/* Card 2: Side Profile Photo */}
+          <div
+            className={`rounded-xl border p-3.5 flex items-center gap-3.5 ${
+              stagedSide ? 'bg-[#13221C] border-[#2B5946]' : 'bg-[#111114] border-[#24242C]'
+            }`}
+          >
+            <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-[#1A1A1F] border border-[#2B2B33] shrink-0 flex items-center justify-center">
+              {stagedSide?.previewUrl ? (
+                <>
+                  <img src={stagedSide.previewUrl} alt="Side profile" className="w-full h-full object-cover" />
+                  <button
+                    onClick={() => setStagedSide(null)}
+                    className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/80 text-white cursor-pointer"
+                    aria-label="Clear side"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </>
+              ) : (
+                <User className="w-6 h-6 text-[#63636E] scale-x-75" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-white">
+                    {si ? '2. පැති ඡායාරූපය' : '2. Side profile'}
+                  </div>
+                  <div className="text-[11px] text-[#8E8E98]">
+                    {si ? '90° පැත්තට හැරී (හනු & ඉරියව්ව)' : 'Turn 90° side (jaw & posture)'}
+                  </div>
+                </div>
+                {stagedSide && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#34D399]">
+                    <Check className="w-3 h-3" /> {si ? 'හරි' : 'Ready'}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => handleTakePhotoClick('side')}
+                  disabled={scanning}
+                  className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#0B0B0D] font-semibold text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  <Camera className="w-3.5 h-3.5" /> {t.scan.takePhoto}
+                </button>
+                <button
+                  onClick={() => sideGalleryRef.current?.click()}
+                  disabled={scanning}
+                  className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-[#1D1D22] hover:bg-[#26262E] border border-[#2C2C34] text-white font-medium text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" /> {t.scan.choosePhoto}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="mt-4 pt-3.5 border-t border-[#24242A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        {/* Label + Analyze Trigger */}
+        <div className="pt-3 border-t border-[#24242A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <input
             type="text"
             value={scanLabel}
@@ -315,29 +476,47 @@ export default function FaceScanView({
             placeholder={t.scan.labelPlaceholder}
             className="w-full sm:max-w-xs px-3 py-2 rounded-lg bg-[#0B0B0D] border border-[#26262E] text-xs text-white placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
           />
-          <div className="flex items-center gap-3 text-[11px] text-[#8E8E98]">
-            <span className="flex items-center gap-1.5">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  modelStatus === 'ready'
-                    ? 'bg-[#34D399]'
-                    : modelStatus === 'loading'
-                    ? 'bg-[#E5A95E] animate-pulse'
-                    : 'bg-[#F87171]'
-                }`}
-              />
-              {modelStatus === 'ready'
-                ? t.scan.engineReady
-                : modelStatus === 'loading'
-                ? t.scan.engineLoading
-                : t.scan.engineError}
-            </span>
-            {scans.length > 0 && (
-              <>
-                <span className="text-[#2E2E36]">|</span>
-                <span>{daysToNextScan === 0 ? t.scan.dueToday : t.scan.nextScanIn(daysToNextScan)}</span>
-              </>
+          <div className="flex flex-wrap items-center gap-3">
+            {stagedFront && (
+              <button
+                onClick={() => processPhotoFiles(stagedFront.file, stagedSide?.file || null)}
+                disabled={scanning}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#34D399] hover:bg-[#2cc08b] text-[#0B0B0D] font-semibold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {stagedSide
+                  ? si
+                    ? 'ඉදිරිපස + පැති ස්කෑන් කරන්න'
+                    : 'Analyze Front + Side'
+                  : si
+                  ? 'ඉදිරිපස ස්කෑන් කරන්න'
+                  : 'Analyze Front Photo'}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             )}
+            <div className="flex items-center gap-3 text-[11px] text-[#8E8E98]">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    modelStatus === 'ready'
+                      ? 'bg-[#34D399]'
+                      : modelStatus === 'loading'
+                      ? 'bg-[#E5A95E] animate-pulse'
+                      : 'bg-[#F87171]'
+                  }`}
+                />
+                {modelStatus === 'ready'
+                  ? t.scan.engineReady
+                  : modelStatus === 'loading'
+                  ? t.scan.engineLoading
+                  : t.scan.engineError}
+              </span>
+              {scans.length > 0 && (
+                <>
+                  <span className="text-[#2E2E36]">|</span>
+                  <span>{daysToNextScan === 0 ? t.scan.dueToday : t.scan.nextScanIn(daysToNextScan)}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -354,7 +533,11 @@ export default function FaceScanView({
             </div>
             <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
               <span className="text-[11px] bg-black/70 px-2.5 py-1 rounded-lg text-[#E4E4E7]">
-                {t.scan.lookStraight}
+                {cameraTarget === 'side'
+                  ? si
+                    ? 'පැත්තට 90° හැරෙන්න • සමබර ආලෝකය'
+                    : 'Turn 90° side profile • Even daylight'
+                  : t.scan.lookStraight}
               </span>
               <button
                 onClick={handleCaptureCamera}
@@ -393,13 +576,13 @@ export default function FaceScanView({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={handleTakePhotoClick}
+                onClick={() => handleTakePhotoClick('front')}
                 className="px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] text-[#0B0B0D] font-semibold text-[11px] cursor-pointer"
               >
                 {t.scan.takePhoto}
               </button>
               <button
-                onClick={() => galleryInputRef.current?.click()}
+                onClick={() => frontGalleryRef.current?.click()}
                 className="px-2.5 py-1.5 rounded-lg bg-white/10 text-white font-medium text-[11px] cursor-pointer"
               >
                 {t.scan.choosePhoto}
@@ -569,9 +752,17 @@ export default function FaceScanView({
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#8E8E98]">{t.scan.jawRatio}</div>
+                    <div className="text-[11px] text-[#8E8E98]">
+                      {currentScan.metricsRaw.posturePct
+                        ? si
+                          ? 'පැති ඉරියව්ව'
+                          : 'Side Posture'
+                        : t.scan.jawRatio}
+                    </div>
                     <div className="text-sm font-semibold text-white font-mono-num mt-0.5">
-                      {currentScan.metricsRaw.jawToCheek}%
+                      {currentScan.metricsRaw.posturePct
+                        ? `${currentScan.metricsRaw.posturePct}%`
+                        : `${currentScan.metricsRaw.jawToCheek}%`}
                     </div>
                   </div>
                 </div>
@@ -594,7 +785,13 @@ export default function FaceScanView({
               <div className="surface rounded-2xl p-4">
                 <div className="flex items-center justify-between mb-2.5 gap-2">
                   <span className="text-xs font-medium text-[#D4D4D8]">
-                    {liveOverlay || currentScan.thumbnailDataUrl ? t.scan.meshTitle : t.scan.targetTitle}
+                    {currentScan.sidePortraitDataUrl
+                      ? si
+                        ? 'ඉදිරිපස + පැති ඡායාරූප'
+                        : 'Front + Side Profile'
+                      : liveOverlay || currentScan.thumbnailDataUrl
+                      ? t.scan.meshTitle
+                      : t.scan.targetTitle}
                   </span>
                   <div className="flex items-center gap-3">
                     {onOpenScanModal && (
@@ -615,13 +812,34 @@ export default function FaceScanView({
                     )}
                   </div>
                 </div>
-                <div className="relative rounded-xl overflow-hidden border border-[#24242A] bg-black aspect-[4/3]">
-                  <img
-                    src={previewPhotoUrl}
-                    alt="Face scan preview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
+                {currentScan.sidePortraitDataUrl ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="relative rounded-xl overflow-hidden border border-[#24242A] bg-black aspect-square">
+                      <img src={previewPhotoUrl} alt="Front scan" className="w-full h-full object-cover" />
+                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-medium text-white">
+                        {si ? 'ඉදිරිපස' : 'Front'}
+                      </span>
+                    </div>
+                    <div className="relative rounded-xl overflow-hidden border border-[#24242A] bg-black aspect-square">
+                      <img
+                        src={currentScan.sidePortraitDataUrl}
+                        alt="Side profile scan"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-medium text-[#34D399]">
+                        {si ? 'පැත්ත' : 'Side'}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative rounded-xl overflow-hidden border border-[#24242A] bg-black aspect-[4/3]">
+                    <img
+                      src={previewPhotoUrl}
+                      alt="Face scan preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
                 <p className="text-[11px] text-[#8E8E98] mt-2 leading-relaxed">
                   {liveOverlay || currentScan.thumbnailDataUrl ? t.scan.meshCaption : t.scan.targetCaption}
                 </p>

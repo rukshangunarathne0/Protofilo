@@ -40,6 +40,7 @@ export default function DashboardView({
   const t = getT(lang);
   const si = lang === 'si';
   const [editingProfile, setEditingProfile] = useState(false);
+  const [heroAngle, setHeroAngle] = useState('front');
   const [nameInput, setNameInput] = useState(userProfile.name || '');
   const [weightInput, setWeightInput] = useState(String(userProfile.weightKg || ''));
   const [heightInput, setHeightInput] = useState(userProfile.height || '');
@@ -172,32 +173,58 @@ export default function DashboardView({
 
             {/* USER FACE + RATING + FACE TIER NAME + POTENTIAL */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pb-5 border-b border-[#24242A]">
-              {/* User Face Portrait Box */}
-              <button
-                onClick={onOpenScanModal}
-                className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden bg-[#1A1A1F] border border-[#2B2B33] shrink-0 group cursor-pointer self-center sm:self-auto"
-                title={si ? 'නව ඡායාරූපයක් ස්කෑන් කරන්න' : 'Scan or update your face photo'}
-              >
-                {facePhotoUrl ? (
-                  <>
-                    <img
-                      src={facePhotoUrl}
-                      alt={userProfile.name}
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute bottom-1.5 inset-x-1.5 py-0.5 rounded-md bg-black/70 text-[10px] font-medium text-white text-center opacity-90 group-hover:opacity-100">
-                      {si ? 'යාවත්කාලීන කරන්න' : 'Update photo'}
-                    </span>
-                  </>
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
-                    <User className="w-7 h-7 text-[#63636E] mb-1" />
-                    <span className="text-[11px] font-medium text-[#D4D4D8]">
-                      {si ? 'මුහුණ ස්කෑන් කරන්න' : 'Add your face'}
-                    </span>
+              {/* User Face Portrait Box (supports Front + Side toggle) */}
+              <div className="flex flex-col items-center gap-1.5 shrink-0 self-center sm:self-auto">
+                <button
+                  onClick={onOpenScanModal}
+                  className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden bg-[#1A1A1F] border border-[#2B2B33] group cursor-pointer"
+                  title={si ? 'ඉදිරිපස + පැති ඡායාරූප ස්කෑන් කරන්න' : 'Scan Front + Side photos'}
+                >
+                  {facePhotoUrl ? (
+                    <>
+                      <img
+                        src={
+                          heroAngle === 'side' && latestScan?.sidePortraitDataUrl
+                            ? latestScan.sidePortraitDataUrl
+                            : facePhotoUrl
+                        }
+                        alt={userProfile.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1.5 inset-x-1.5 py-0.5 rounded-md bg-black/70 text-[10px] font-medium text-white text-center opacity-90 group-hover:opacity-100">
+                        {si ? 'යාවත්කාලීන කරන්න' : 'Update photo'}
+                      </span>
+                    </>
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
+                      <User className="w-7 h-7 text-[#63636E] mb-1" />
+                      <span className="text-[11px] font-medium text-[#D4D4D8]">
+                        {si ? 'ඉදිරිපස + පැති' : 'Front + Side'}
+                      </span>
+                    </div>
+                  )}
+                </button>
+                {latestScan?.sidePortraitDataUrl && (
+                  <div className="inline-flex rounded-lg bg-[#1A1A1F] border border-[#2A2A32] p-0.5 text-[10px]">
+                    <button
+                      onClick={() => setHeroAngle('front')}
+                      className={`px-2 py-0.5 rounded cursor-pointer ${
+                        heroAngle === 'front' ? 'bg-[#FAFAFA] text-[#0B0B0D] font-semibold' : 'text-[#8E8E98]'
+                      }`}
+                    >
+                      {si ? 'ඉදිරිපස' : 'Front'}
+                    </button>
+                    <button
+                      onClick={() => setHeroAngle('side')}
+                      className={`px-2 py-0.5 rounded cursor-pointer ${
+                        heroAngle === 'side' ? 'bg-[#FAFAFA] text-[#0B0B0D] font-semibold' : 'text-[#8E8E98]'
+                      }`}
+                    >
+                      {si ? 'පැත්ත' : 'Side'}
+                    </button>
                   </div>
                 )}
-              </button>
+              </div>
 
               {/* Rating + Archetype Tier + Potential */}
               <div className="flex-1 min-w-0">

@@ -307,9 +307,9 @@ export default function App() {
     }
   };
 
-  const handleModalSelectFile = (file, label) => {
+  const handleModalSelectPhotos = ({ frontFile, sideFile, label }) => {
     setScanModalOpen(false);
-    setPendingScanRequest({ id: Date.now(), file, label });
+    setPendingScanRequest({ id: Date.now(), frontFile, sideFile, label });
     setTab('scan');
   };
 
@@ -743,7 +743,7 @@ export default function App() {
       <ScanPhotoModal
         open={scanModalOpen}
         onClose={() => setScanModalOpen(false)}
-        onSelectFile={handleModalSelectFile}
+        onSelectPhotos={handleModalSelectPhotos}
         onStartLiveCamera={handleModalLiveCamera}
         lang={lang}
       />
