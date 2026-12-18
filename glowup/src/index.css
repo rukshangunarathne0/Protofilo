@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #0B0B0D;
+    --bg-surface: #141417;
+    --bg-subtle: #1B1B20;
+    --border-line: #25252B;
+    --text-primary: #F4F4F5;
+    --text-muted: #9898A3;
+  }
+
+  body {
+    font-family: 'Inter', 'Noto Sans Sinhala', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html[lang="si"] body {
+    font-family: 'Noto Sans Sinhala', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.55;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Clean matte product surfaces — zero fake glassmorphism or neon glow */
+.surface {
+  background-color: #141417;
+  border: 1px solid #24242A;
+}
+
+.surface-inset {
+  background-color: #1A1A1F;
+  border: 1px solid #26262E;
+}
+
+@keyframes scanLine {
+  0% { transform: translateY(0%); opacity: 0.4; }
+  50% { opacity: 1; }
+  100% { transform: translateY(1200%); opacity: 0.4; }
+}
+
+.animate-scan-line {
+  animation: scanLine 2s ease-in-out infinite;
+}
+
+@keyframes toastSlideIn {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes prPop {
+  0% { opacity: 0; transform: scale(0.86); }
+  65% { transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.animate-pr-pop {
+  animation: prPop 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0B0B0D;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272F;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3A3A46;
+}
